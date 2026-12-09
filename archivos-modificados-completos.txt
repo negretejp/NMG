@@ -1,0 +1,638 @@
+# NMG Academy - Archivos nuevos y modificados de despliegue/respaldos (8 archivos)
+# Generado: 2026-12-06 10:29:22 -0600
+
+================================================================================
+FILE: Dockerfile
+================================================================================
+FROM ruby:3.3-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libsqlite3-dev \
+    gosu \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY Gemfile Gemfile.lock* ./
+RUN bundle install --jobs=4 --retry=3
+
+RUN useradd --create-home --shell /bin/sh nmg \
+  && mkdir -p /data/backups /data/uploads \
+  && chown -R nmg:nmg /app /data
+
+COPY --chown=nmg:nmg . .
+RUN chmod +x /app/entrypoint.sh
+
+ENV HOST=0.0.0.0 \
+    PORT=4173 \
+    FORCE_HTTPS=1 \
+    TRUST_PROXY=1 \
+    NMG_DATA_DIR=/data
+
+EXPOSE 4173
+
+# Arranca como root únicamente para ajustar permisos del disco montado en /data
+# y cede ejecución a PID 1 como usuario "nmg" mediante gosu.
+ENTRYPOINT ["/app/entrypoint.sh"]
+CMD ["ruby", "server.rb"]
+
+================================================================================
+FILE: entrypoint.sh
+================================================================================
+#!/bin/sh
+set -eu
+
+DATA_DIR="${NMG_DATA_DIR:-/data}"
+
+if [ "$(id -u)" = "0" ]; then
+  mkdir -p "$DATA_DIR/backups" "$DATA_DIR/uploads"
+  chown -R nmg:nmg "$DATA_DIR"
+  exec gosu nmg "$@"
+fi
+
+mkdir -p "$DATA_DIR/backups" "$DATA_DIR/uploads"
+exec "$@"
+
+================================================================================
+FILE: .dockerignore
+================================================================================
+.git
+.gitignore
+.env
+.env.*
+db/*.sqlite*
+backups/
+uploads/
+*.zip
+*.log
+*.txt
+test_nmg.sh
+respaldo_externo.sh
+render.yaml
+CAMBIOS.md
+GUIA_DESPLIEGUE_Y_RESPALDOS.md
+
+================================================================================
+FILE: .gitignore
+================================================================================
+.env
+.env.*
+db/*.sqlite*
+backups/
+uploads/
+*.zip
+*.log
+archivos-modificados-completos.txt
+nmg-academy-codigo-completo.txt
+.DS_Store
+
+================================================================================
+FILE: render.yaml
+================================================================================
+services:
+  - type: web
+    name: nmg-academy
+    runtime: docker
+    plan: starter
+    autoDeploy: false
+    healthCheckPath: /api/health
+    disk:
+      name: nmg-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NMG_DATA_DIR
+        value: /data
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: FORCE_HTTPS
+        value: "1"
+      - key: NMG_ADMIN_PASSWORD
+        sync: false
+
+================================================================================
+FILE: respaldo_externo.sh
+================================================================================
+#!/bin/bash
+set -euo pipefail
+
+# ==============================================================================
+# Respaldo Externo Seguro — NMG Academy
+# Descarga una instantánea íntegra (SQLite3::Backup) desde /api/admin/backup
+# hacia tu computadora sin detener el servidor ni corromper datos en caliente.
+# ==============================================================================
+
+APP_URL="${NMG_URL:-}"
+COACH_EMAIL="${NMG_COACH_EMAIL:-}"
+COACH_PASSWORD="${NMG_COACH_PASSWORD:-}"
+DEST_DIR="${NMG_BACKUP_DEST:-$HOME/Respaldos-NMG-Academy}"
+KEEP_COUNT="${NMG_BACKUP_KEEP:-30}"
+
+if [ -z "$APP_URL" ]; then
+  printf "URL de tu app (ej. https://tu-dominio.com): "
+  read -r APP_URL
+fi
+APP_URL="${APP_URL%/}"
+
+if [ -z "$COACH_EMAIL" ]; then
+  printf "Correo del Coach [coach@nmgacademy.mx]: "
+  read -r COACH_EMAIL
+  COACH_EMAIL="${COACH_EMAIL:-coach@nmgacademy.mx}"
+fi
+
+if [ -z "$COACH_PASSWORD" ]; then
+  printf "Contraseña del Coach (no se mostrará al escribir): "
+  read -rs COACH_PASSWORD
+  printf "\n"
+fi
+
+if [ -z "$APP_URL" ] || [ -z "$COACH_PASSWORD" ]; then
+  echo "Error: Debes proporcionar la URL de la app y la contraseña del Coach." >&2
+  exit 1
+fi
+
+mkdir -p "$DEST_DIR"
+chmod 700 "$DEST_DIR"
+
+TMP_DIR="$(mktemp -d)"
+COOKIE_JAR="$TMP_DIR/cookies.txt"
+LOGIN_RESP="$TMP_DIR/login.json"
+trap 'rm -rf "$TMP_DIR"' EXIT
+umask 077
+
+echo "1/4 Conectando con $APP_URL e iniciando sesión..."
+LOGIN_PAYLOAD="$(
+  E="$COACH_EMAIL" P="$COACH_PASSWORD" ruby -rjson -e 'print JSON.generate(email: ENV["E"], password: ENV["P"])'
+)"
+
+LOGIN_HTTP="$(
+  printf '%s' "$LOGIN_PAYLOAD" | curl -sS -o "$LOGIN_RESP" -w '%{http_code}' \
+    -c "$COOKIE_JAR" \
+    -H 'Content-Type: application/json' \
+    --data-binary @- \
+    "$APP_URL/api/auth/login"
+)"
+
+if [ "$LOGIN_HTTP" != "200" ]; then
+  echo "Error al iniciar sesión (HTTP $LOGIN_HTTP):" >&2
+  cat "$LOGIN_RESP" >&2 || true
+  printf "\n" >&2
+  exit 1
+fi
+
+SESSION_TOKEN="$(awk '$6 == "nmg_session" { print $7 }' "$COOKIE_JAR" | tail -n 1)"
+if [ -z "$SESSION_TOKEN" ]; then
+  echo "Error: No se recibió token de sesión tras iniciar sesión." >&2
+  exit 1
+fi
+
+TIMESTAMP="$(date '+%Y-%m-%d_%H%M%S')"
+OUT_FILE="$DEST_DIR/nmg-academy-$TIMESTAMP.sqlite"
+PART_FILE="$TMP_DIR/backup.sqlite.part"
+
+echo "2/4 Descargando respaldo en caliente desde /api/admin/backup..."
+BACKUP_HTTP="$(
+  curl -sS -o "$PART_FILE" -w '%{http_code}' \
+    -b "$COOKIE_JAR" \
+    -H "Authorization: Bearer $SESSION_TOKEN" \
+    "$APP_URL/api/admin/backup"
+)"
+
+# Cerrar la sesión temporal siempre, incluso si algo falla después
+curl -sS -o /dev/null -X POST \
+  -b "$COOKIE_JAR" \
+  -H "Authorization: Bearer $SESSION_TOKEN" \
+  "$APP_URL/api/auth/logout" || true
+
+if [ "$BACKUP_HTTP" != "200" ]; then
+  echo "Error al descargar respaldo (HTTP $BACKUP_HTTP)." >&2
+  exit 1
+fi
+
+echo "3/4 Verificando integridad del archivo SQLite..."
+HEADER="$(head -c 15 "$PART_FILE" 2>/dev/null || true)"
+if [ "$HEADER" != "SQLite format 3" ]; then
+  echo "Error: El archivo descargado no es una base SQLite válida." >&2
+  exit 1
+fi
+
+if command -v sqlite3 >/dev/null 2>&1; then
+  CHECK_RESULT="$(sqlite3 "$PART_FILE" "PRAGMA integrity_check;" | head -n 1)"
+  if [ "$CHECK_RESULT" != "ok" ]; then
+    echo "Error: PRAGMA integrity_check devolvió '$CHECK_RESULT'." >&2
+    exit 1
+  fi
+fi
+
+mv "$PART_FILE" "$OUT_FILE"
+chmod 600 "$OUT_FILE"
+
+echo "4/4 Aplicando rotación local (conservando los últimos $KEEP_COUNT respaldos)..."
+ls -1t "$DEST_DIR"/nmg-academy-*.sqlite 2>/dev/null | tail -n +"$((KEEP_COUNT + 1))" | while IFS= read -r old_file; do
+  [ -n "$old_file" ] && rm -f "$old_file"
+done
+
+FILE_SIZE="$(du -h "$OUT_FILE" | awk '{print $1}')"
+echo "------------------------------------------------------------"
+echo "RESPALDO COMPLETADO CON ÉXITO"
+echo "Archivo: $OUT_FILE ($FILE_SIZE)"
+echo "Integridad SQLite: OK"
+echo "------------------------------------------------------------"
+
+================================================================================
+FILE: GUIA_DESPLIEGUE_Y_RESPALDOS.md
+================================================================================
+# Guía Paso a Paso: Despliegue en Render, Dominio Propio, Respaldos y Restauración
+
+Esta guía está escrita paso a paso, sin asumir experiencia previa en servidores, para poner **NMG Academy** en internet de forma segura y saber exactamente cómo proteger y recuperar tus datos.
+
+---
+
+## Parte 1. Crear tus cuentas y subir el código a GitHub
+
+Render necesita leer el código desde un repositorio privado en GitHub.
+
+1. **Crea una cuenta en GitHub** (si aún no tienes): entra a https://github.com y regístrate gratis.
+2. **Crea un repositorio privado nuevo**:
+   - Pulsa el botón **+** (arriba a la derecha) → **New repository**.
+   - Nombre sugerido: `nmg-academy-app`.
+   - Marca **Private** (muy importante para que tu código sea privado).
+   - No marques *Add a README* y pulsa **Create repository**.
+3. **Sube tu carpeta desde la Terminal de tu Mac**:
+   Abre la aplicación **Terminal**, pega estos comandos (cambiando `TU-USUARIO` por tu usuario de GitHub) y presiona Enter:
+   ```bash
+   cd /Users/leoamezcua/.gemini/antigravity/scratch/nmg-academy-app
+   git init
+   git add .
+   git status
+   ```
+   > **Revisión visual rápida:** confirma que en `git status` **NO** aparezcan archivos `.sqlite`, `.env` ni `.txt` de volcado (el archivo `.gitignore` incluido ya los bloquea automáticamente).
+
+   Luego continúa con:
+   ```bash
+   git commit -m "Versión inicial lista para producción"
+   git branch -M main
+   git remote add origin https://github.com/TU-USUARIO/nmg-academy-app.git
+   git push -u origin main
+   ```
+
+---
+
+## Parte 2. Crear cuenta en Render y conectar el Blueprint (`render.yaml`)
+
+1. Entra a https://render.com y crea tu cuenta (puedes elegir **Continue with GitHub** para enlazarla en un clic).
+2. Agrega un método de pago en **Billing**: el servicio usa el plan **Starter** con un **disco persistente de 1 GB** montado en `/data` (los planes gratuitos de Render no permiten disco persistente y borrarían los datos al reiniciar).
+3. En el panel principal de Render, haz clic en **New +** → **Blueprint**.
+4. Autoriza a Render para ver tu repositorio `nmg-academy-app` y selecciónalo.
+5. Render leerá automáticamente el archivo `render.yaml` y te pedirá rellenar una sola variable secreta:
+   - **`NMG_ADMIN_PASSWORD`**: escribe aquí una contraseña fuerte (mínimo 12 caracteres) para la cuenta inicial `coach@nmgacademy.mx`. Esta clave se guarda cifrada en Render y nunca queda escrita en ningún archivo.
+6. Haz clic en **Apply**. Render construirá la imagen Docker, montará el disco en `/data`, ajustará permisos automáticamente con `entrypoint.sh` y pondrá tu app en línea cuando `/api/health` responda `200 OK`.
+
+---
+
+## Parte 3. Conectar tu dominio propio (con HTTPS gratis)
+
+1. Dentro de tu servicio `nmg-academy` en Render, entra en el menú izquierdo a **Settings** → sección **Custom Domains**.
+2. Haz clic en **Add Custom Domain** y escribe tu dominio (por ejemplo `app.nmgacademy.mx` o `nmgacademy.mx`).
+3. Render te mostrará el registro DNS exacto que debes copiar:
+   - Si usas un subdominio (`app.nmgacademy.mx`), te dará un registro **CNAME** apuntando a `nmg-academy-xxxx.onrender.com`.
+   - Si usas el dominio raíz (`nmgacademy.mx`), te dará un registro **A** (IP) y un **CNAME** para `www`.
+4. Entra al panel donde compraste tu dominio (GoDaddy, Cloudflare, Namecheap, Hostinger, etc.), abre la sección **DNS**, agrega ese registro y guarda.
+5. Vuelve a Render y pulsa **Verify**. En unos minutos Render emitirá e instalará gratis el certificado SSL (**HTTPS** con candado automático).
+
+---
+
+## Parte 4. Cómo subir tu base de datos local al disco de Render por primera vez
+
+> **Regla de oro:** **NUNCA** copies el archivo `nmg_academy.sqlite` arrastrándolo en el Finder ni con `cp` mientras la app esté abierta. SQLite trabaja en modo `WAL` y una copia directa en caliente puede dejar datos incompletos o corruptos. Siempre genera primero un respaldo limpio con SQLite.
+
+### Paso 4.1 — Genera en tu Mac una copia limpia y verificada con SQLite
+Abre **Terminal** en tu Mac y ejecuta:
+```bash
+sqlite3 /Users/leoamezcua/.gemini/antigravity/scratch/nmg-academy-data/nmg_academy.sqlite ".backup '/tmp/nmg_inicial_limpia.sqlite'"
+sqlite3 /tmp/nmg_inicial_limpia.sqlite "PRAGMA integrity_check;"
+```
+Debes ver la palabra **`ok`**.
+
+### Paso 4.2 — Activa el acceso SSH en Render (solo se hace una vez)
+1. En tu Mac, mira si ya tienes llave SSH:
+   ```bash
+   cat ~/.ssh/id_ed25519.pub
+   ```
+   *(Si dice "No such file", créala con `ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519` y vuelve a ejecutar `cat ~/.ssh/id_ed25519.pub`).*
+2. Copia toda la línea que empieza con `ssh-ed25519 ...`.
+3. En Render, haz clic en tu foto/perfil (arriba a la derecha) → **Account Settings** → **SSH Public Keys** → **Add SSH Public Key**, pega tu llave y guarda.
+4. En tu servicio `nmg-academy` en Render, haz clic arriba a la derecha en **Connect** → pestaña **SSH** y copia la dirección SSH de tu servicio (se ve como `srv-xxxxxxxxxxxx@ssh.oregon.render.com`).
+
+### Paso 4.3 — Sube tu base limpia al disco `/data` y reinicia el servicio
+En la Terminal de tu Mac (reemplazando `TU_SSH_DE_RENDER` por el texto que copiaste en el paso anterior):
+
+```bash
+# 1. Subir el archivo limpio a un nombre temporal dentro de /data
+scp /tmp/nmg_inicial_limpia.sqlite TU_SSH_DE_RENDER:/data/nmg_inicial_limpia.sqlite
+
+# 2. (Opcional) Si ya tenías fotos del Muro en tu Mac, súbelas a /data/uploads/
+scp /Users/leoamezcua/.gemini/antigravity/scratch/nmg-academy-data/uploads/* TU_SSH_DE_RENDER:/data/uploads/ 2>/dev/null || true
+
+# 3. Activar la base limpia eliminando archivos WAL/SHM anteriores
+ssh TU_SSH_DE_RENDER "rm -f /data/nmg_academy.sqlite-wal /data/nmg_academy.sqlite-shm && mv /data/nmg_inicial_limpia.sqlite /data/nmg_academy.sqlite"
+```
+
+Inmediatamente después, ve al panel de Render → botón **Manual Deploy** (arriba a la derecha) → **Restart service**.
+Al arrancar, `entrypoint.sh` asegurará los permisos del usuario `nmg` sobre `/data` y tu app abrirá con todos tus datos reales intactos. Borra el temporal de tu Mac con `rm -f /tmp/nmg_inicial_limpia.sqlite`.
+
+---
+
+## Parte 5. Cómo actualizar el código de la app sin perder datos
+
+En `render.yaml` dejamos `autoDeploy: false` a propósito para que la app nunca se reinicie sola a mitad de un entrenamiento cuando subas cambios a GitHub.
+
+Cada vez que tengas mejoras en el código:
+1. **Haz primero un respaldo externo** en tu Mac (ver Parte 6 abajo) por buena costumbre.
+2. Sube los cambios de código a GitHub:
+   ```bash
+   cd /Users/leoamezcua/.gemini/antigravity/scratch/nmg-academy-app
+   git add .
+   git commit -m "Descripción breve del cambio"
+   git push
+   ```
+3. Entra al panel de Render → tu servicio `nmg-academy` → botón **Manual Deploy** → **Deploy latest commit**.
+
+**¿Por qué no se pierden los datos?**
+Porque el código de la app vive en `/app` (dentro del contenedor nuevo), mientras que tu base de datos (`nmg_academy.sqlite`), respaldos diarios (`backups/`) y fotos del muro (`uploads/`) viven en el **disco persistente `/data`**, que Render conserva intacto entre despliegues y reinicios.
+
+---
+
+## Parte 6. Respaldos externos en tu Mac y cómo restaurarlos paso a paso
+
+Aunque la app guarda automáticamente 14 respaldos diarios dentro de `/data/backups/`, **siempre debes guardar copias fuera de Render** (en tu Mac y en iCloud Drive / Google Drive) por si algún día tuvieras un problema con la cuenta del proveedor.
+
+### 6.1 Cómo hacer un respaldo externo en un clic (`respaldo_externo.sh`)
+Desde la Terminal de tu Mac:
+```bash
+cd /Users/leoamezcua/.gemini/antigravity/scratch/nmg-academy-app
+./respaldo_externo.sh
+```
+1. El programa te preguntará:
+   - La URL de tu app (ej. `https://app.nmgacademy.mx`).
+   - El correo del Coach (`coach@nmgacademy.mx`).
+   - Tu contraseña de Coach (al escribirla no se ven letras por seguridad; presiona Enter al terminar).
+2. El script inicia sesión, descarga una copia segura en caliente (`SQLite3::Backup`) desde `/api/admin/backup`, cierra la sesión temporal, **verifica automáticamente que la base no esté dañada (`PRAGMA integrity_check = ok`)** y la guarda en tu carpeta:
+   `~/Respaldos-NMG-Academy/nmg-academy-AAAA-MM-DD_HHMMSS.sqlite`
+3. *(Recomendado)* Haz esto al menos **una vez por semana** (por ejemplo los domingos) y copia esa carpeta a iCloud Drive, Google Drive o una memoria USB.
+4. Si también publicas fotos nuevas en el Muro del Club, puedes descargar las fotos de `/data/uploads` a tu Mac cuando quieras con:
+   ```bash
+   mkdir -p ~/Respaldos-NMG-Academy/uploads
+   scp "TU_SSH_DE_RENDER:/data/uploads/*" ~/Respaldos-NMG-Academy/uploads/
+   ```
+
+### 6.2 Procedimiento de restauración paso a paso (en caso de emergencia)
+Si algún día necesitas regresar la app a un respaldo anterior guardado en `~/Respaldos-NMG-Academy/`:
+
+1. **Elige el archivo `.sqlite` que quieres restaurar** y comprueba en tu Mac que esté sano:
+   ```bash
+   sqlite3 ~/Respaldos-NMG-Academy/NOMBRE_DEL_RESPALDO.sqlite "PRAGMA integrity_check;"
+   ```
+   Confirmar que responda **`ok`** antes de continuar.
+
+2. **Sube el respaldo al disco `/data` de Render con un nombre temporal**:
+   ```bash
+   scp ~/Respaldos-NMG-Academy/NOMBRE_DEL_RESPALDO.sqlite TU_SSH_DE_RENDER:/data/restauracion.sqlite
+   ```
+
+3. **Guarda por precaución la base actual, limpia los archivos `-wal`/`-shm` y activa el respaldo**:
+   ```bash
+   ssh TU_SSH_DE_RENDER "cp -f /data/nmg_academy.sqlite /data/backups/antes-de-restaurar.sqlite 2>/dev/null || true && rm -f /data/nmg_academy.sqlite-wal /data/nmg_academy.sqlite-shm && mv /data/restauracion.sqlite /data/nmg_academy.sqlite"
+   ```
+   *(Nota importante: borrar `.sqlite-wal` y `.sqlite-shm` es indispensable para que SQLite no mezcle transacciones viejas con el respaldo recién restaurado).*
+
+4. **Reinicia el servicio inmediatamente en Render**:
+   Ve al panel de Render → **Manual Deploy** → **Restart service**.
+
+5. **Comprueba que todo regresó a la normalidad**:
+   Abre tu dominio en el navegador, inicia sesión como Coach y verifica tus jugadores, asistencia y pagos.
+
+---
+
+## Parte 7. Checklist Final de Lanzamiento en Producción
+
+Antes de compartir el enlace con padres y alumnos, verifica estos 5 puntos sobre tu dominio final (`https://tu-dominio.com`):
+
+- [ ] **1. Archivos internos devuelven `404`:**
+  Ejecuta en tu Terminal (cambiando `https://tu-dominio.com`):
+  ```bash
+  for ruta in /server.rb /db/database.rb /Gemfile /Dockerfile /render.yaml /.env /CAMBIOS.md /db/nmg_academy.sqlite; do
+    printf "%-25s -> HTTP " "$ruta"
+    curl -s -o /dev/null -w "%{http_code}\n" "https://tu-dominio.com$ruta"
+  done
+  ```
+  **Resultado esperado:** todas las líneas deben decir `HTTP 404` (y `/uploads/post-000000000000.jpg` sin sesión debe devolver `401`).
+
+- [ ] **2. `/api/health` responde `200 OK`:**
+  ```bash
+  curl -i https://tu-dominio.com/api/health
+  ```
+  **Resultado esperado:** `HTTP/2 200` y JSON con `"ok":true`.
+
+- [ ] **3. HTTPS activo y cookies protegidas (`Secure` + `HttpOnly`):**
+  - Entrar a `http://tu-dominio.com` redirige automáticamente a `https://tu-dominio.com` con candado válido en el navegador.
+  - Al iniciar sesión, la cabecera `Set-Cookie` incluye `HttpOnly; SameSite=Lax; Secure`.
+
+- [ ] **4. Inicio de sesión real:**
+  - Entra con `coach@nmgacademy.mx` y tu contraseña real (verifica que `NMG2026!` ya no funcione).
+  - Revisa en **Ajustes** el nombre del club, CLABE, WhatsApp y Razón social para el Aviso de Privacidad, y pulsa **Guardar cambios**.
+
+- [ ] **5. Persistencia real tras reiniciar el servicio:**
+  - Después de guardar tus datos en **Ajustes**, entra al panel de Render → **Manual Deploy** → **Restart service**.
+  - Espera ~30 segundos a que diga **Live**, recarga la app en el navegador y confirma que los ajustes y jugadores siguen exactamente igual (confirmando que `/data` está bien montado en el disco persistente).
+
+================================================================================
+FILE: CAMBIOS.md
+================================================================================
+# CAMBIOS — NMG Academy (Seguridad, Privacidad, Base de Datos y Estabilidad)
+
+## Resumen de Decisiones Aplicadas
+
+- **Respaldo previo y ruta de datos (`NMG_DATA_DIR`):** Se respaldó el proyecto y la base con `SQLite3::Backup` y se verificó su restauración tabla por tabla (`14/14` tablas idénticas, `PRAGMA integrity_check = ok`). La base activa vive fuera de la carpeta servible (`NMG_DATA_DIR`, por defecto `../nmg-academy-data`), conservando una copia intacta del archivo original `db/nmg_academy.sqlite` hasta confirmación final.
+- **1.1 (Archivos expuestos y `/uploads/`):** Se eliminó `DocumentRoot` de WEBrick, sirviendo solo lista blanca estricta del front y exigiendo sesión aprobada + validación `\Apost-[0-9a-f]{12}\.(jpg|jpeg|png|webp)\z` en `/uploads/` (y excluyendo `/uploads/` del `CacheStorage` en `sw.js`).
+- **1.2 (Secuestro de perfil y bloqueo de cuentas `pending`):** Todo registro (`coach`, `parent`, `player`) queda en `status = 'pending'` y `player_id = NULL`, sin crear ni vincular jugadores hasta que el Coach apruebe en *Solicitudes*. `allowed_player_ids_for` usa exclusivamente `player_id` y `guardian_user_id` (nunca `guardian_name`; `0` familias actuales afectadas). Usuarios no aprobados reciben colecciones vacías en `/api/me`, `403` en rutas protegidas y ven `renderRestrictedStatusScreen` en `app.js`.
+- **1.3 (Credenciales por defecto):** `seed_if_empty` solo crea al Coach inicial con clave desde `ENV['NMG_ADMIN_PASSWORD']` o aleatoria impresa una sola vez en consola; los datos de demostración solo se insertan si `ENV['NMG_SEED_DEMO'] == '1'`.
+- **1.4 (Sesiones y contraseñas):**
+  - **1.4a:** `user_by_token` valida expiración de 30 días (`TOKEN_TTL_SECONDS`) y purga tokens vencidos.
+  - **1.4b:** `LoginRateLimiter` en memoria bloquea con `HTTP 429` tras 5 fallos en 15 min por correo y 20 por IP; cuando `TRUST_PROXY` no está activo y la IP cliente es loopback (`127.0.0.1` o `::1`), se omite el límite por IP y se conserva el límite por correo.
+  - **1.4c:** `PBKDF2_ITERATIONS = 600_000` (`~205 ms` medidos en este equipo), formato `pbkdf2_sha256$<iteraciones>$<salt>$<dk>`, verificación retrocompatible con hashes de `20,000` iteraciones y re-hash transparente al iniciar sesión.
+  - **1.4d:** `change_password` invalida todos los demás tokens del usuario conservando únicamente el token de la sesión actual.
+- **2.1 (Gema `sqlite3`, lock reentrante y transacciones):** Conexión persistente `SQLite3::Database` protegida con `Monitor` reentrante (`with_transaction`), normalización de filas solo con llaves `String` (compatible con Ruby `2.6`–`3.3` y `sqlite3` `1.3.x`–`2.x`), consultas parametrizadas (`?`) y transacciones en `save_roll_call`, `create_bulk_charges`, `register_user`, `update_registration_status`, `vote_poll`, `toggle_reaction`, `delete_player` y `delete_user_account` (más `delete_session`, `update_session_status`, `change_password`, `admin_reset_user_password` y `update_own_player_profile`). `PRAGMA foreign_keys = ON` activado sin romper datos existentes (nota: las tablas existentes no declaran cláusulas `FOREIGN KEY` en su DDL original, por lo que no se recrearon tablas para respetar la regla de cero migraciones destructivas).
+- **2.2 (Folios únicos):** `generate_unique_folio` verifica en `payments` que el folio `NMG-XXXXXX` no exista antes de usarlo (reemplazados los 7 puntos de generación).
+- **2.3 (Respaldo diario automático):** `ensure_daily_backup` usa `SQLite3::Backup` hacia `NMG_DATA_DIR/backups/nmg-academy-YYYY-MM-DD.sqlite` conservando los últimos 14 respaldos; `/api/admin/backup` también usa `create_backup_snapshot` con `SQLite3::Backup`.
+- **3 (Quitar comprobantes):** Eliminados únicamente `POST /payments/:id/report`, `POST /payments/:id/reject-proof`, `report_parent_payment`, `reject_payment_proof`, `reportParentPayment`, `rejectPaymentProof` y la salida `proofImageUrl` en `build_state_for`. La **Agenda de Pagos** y los otros 6 endpoints sin uso se conservaron intactos.
+- **4.1 (Borrador de pase de lista en `localStorage`):** `store.js` guarda borradores por usuario y sesión (`nmg_rollcall_draft_<userId>_<sessionId>`), no los pisa en `applyServerState` mientras haya cambios sin guardar y los limpia al completar `saveRollCall`.
+- **4.2 (Refresco en `visibilitychange`):** `app.js` refresca con `/api/me` al volver la pestaña a primer plano si pasaron `> 60 s` y no hay modal abierto (`#modal-root`), ni borrador de pase de lista sin guardar, ni un campo `INPUT`/`TEXTAREA`/`SELECT` enfocado.
+- **Decisión A (Asistencia y racha reales):** `recalculate_player_attendance!` calcula `round((present + late) * 100.0 / (present + late + absent))` sobre sesiones `Completada` de la categoría del alumno (o `'Todas'`) en las que tenga registro distinto de `'excused'`, y calcula la racha consecutiva cronológica. Se ejecuta al final de `run_migrations` (`recalculate_category_attendance!(nil)` en cada arranque, de forma idempotente), al guardar lista y al cambiar estado o eliminar sesiones.
+- **Decisión B (Actualizada — Nombres completos + filtro de categoría y habilidades):** Todos los usuarios aprobados ven **nombres completos** en `leaderboard` y `teamMates`. Para padres/alumnos, `teamMates` se filtra en el servidor solo a la categoría propia y `leaderboard` expone en niños ajenos únicamente `{ tiro, defensa }` (necesarias para los filtros *Mejor tiro* y *Mejor defensa* de `ranking.js`), ocultando las otras 4 habilidades. El Coach ve todo completo.
+- **Decisión C (Aviso de privacidad BORRADOR en registro):** Casilla obligatoria `#reg-privacy` y modal en `auth.js` usando `legalName` (si no está vacío) o `clubName` de los ajustes del club como responsable, informando explícitamente que el nombre y desempeño deportivo (puntos, asistencia y ranking) son visibles para otros miembros aprobados del club, y marcado como **BORRADOR SUJETO A REVISIÓN LEGAL** (`2026-12-BORRADOR-v1`). Guarda `privacy_accepted_at` y `privacy_version` en `users`. El valor por defecto de `legalName` es cadena vacía `''` y se edita en `src/views/settings.js` ("Razón social (para el Aviso de Privacidad)").
+- **Decisión D:** No se modificó el comportamiento de cobros `"Sesión ..."`.
+- **Bloqueo de categoría (`tutor-categoría`):** En `update_own_player_profile` (`db/database.rb`) solo un Coach aprobado puede modificar `category`; en `openSelfEditProfileModal` (`src/views/roster.js`) `#sp-cat` queda `disabled` para alumnos y padres.
+
+---
+
+## Detalle por Archivo Modificado / Creado
+
+### 1. `Gemfile` (Nuevo)
+- Declara `gem 'sqlite3', '>= 1.3.13', '< 2'` y `gem 'webrick', '>= 1.4'` para compatibilidad en la rama `1.x` desde Ruby 2.6 hasta Ruby 3.3+.
+
+### 2. `server.rb`
+- Eliminado `DocumentRoot: ROOT`.
+- Agregados `resolve_allowed_static_file` + `mount_proc('/')` (lista blanca estricta de archivos estáticos) y `mount_proc('/uploads')` (requiere sesión con `status == 'approved'` y nombre `\Apost-[0-9a-f]{12}\.(jpg|jpeg|png|webp)\z`).
+- Agregado `LoginRateLimiter` (`1.4b`: 5 fallos / 15 min por correo y 20 por IP → `HTTP 429`).
+- Bloqueo global `403` en `/api/*` para cuentas con `status != 'approved'` (salvo `/me`, `/auth/logout` y `/account/password`).
+- Paso de `token` actual a `DB.change_password` (`1.4d`).
+- Disparo ligero de `DB.ensure_daily_backup` y descarga segura en `GET /api/admin/backup` mediante `DB.create_backup_snapshot` (`2.3`).
+- Eliminadas las rutas `POST /payments/:id/reject-proof` y `POST /payments/:id/report` (`Fase 3`).
+
+### 3. `db/database.rb`
+- Configuración `NMG_DATA_DIR`, copia inicial segura con `SQLite3::Backup` (`bootstrap_data_dir_copy`), conexión persistente `@db` (`sqlite3` gem), lock reentrante `@lock = Monitor.new` y `with_transaction` (`1.1`, `2.1`).
+- Normalización de `query(sql, params)` a hashes con llaves `String` únicamente, normalización de cadenas `ASCII-8BIT` de sockets WEBrick a `UTF-8` en `normalize_bind_params` (para que `sqlite3 1.3.x` enlace `TEXT` y no `BLOB`), retorno del valor del bloque en `with_transaction` y soporte de lotes en `exec` (`2.1`).
+- `PBKDF2_ITERATIONS = 600_000`, formato `pbkdf2_sha256$<iter>$<salt>$<dk>`, `verify_password` dual y re-hash en `authenticate` (`1.4c`).
+- Validación de TTL de 30 días en `user_by_token` (`1.4a`) e invalidación de otros tokens en `change_password` (`1.4d`).
+- `register_user` sin auto-aprobación ni auto-vinculación (`status = 'pending'`), guardando `registration_meta_json`, `privacy_accepted_at` y `privacy_version`; `update_registration_status` vincula o crea al jugador al aprobar (`1.2`, `C`).
+- `allowed_player_ids_for` restringido a `status == 'approved'` usando solo `player_id` y `guardian_user_id` (`1.2`).
+- `build_state_for` devuelve colecciones vacías para no aprobados (`1.2`), nombres completos para miembros aprobados, `teamMates` filtrado a categoría propia y `skills` de terceros reducido a `{ 'tiro', 'defensa' }` (`B`), sin `proofImageUrl` (`Fase 3`).
+- `recalculate_player_attendance!` y `recalculate_category_attendance!` invocados en `save_roll_call`, `update_session_status` y `delete_session` (`A`).
+- `generate_unique_folio` en los 7 puntos de creación de pagos (`2.2`).
+- `backup_database_to`, `ensure_daily_backup`, `prune_old_backups` (14 días) y `create_backup_snapshot` (`2.3`).
+- Eliminados `reject_payment_proof` y `report_parent_payment` (`Fase 3`).
+- `update_own_player_profile` restringe cambios de `category` solo a Coach aprobado (`tutor-categoría`).
+- `seed_if_empty` usa `NMG_ADMIN_PASSWORD` o clave aleatoria impresa una vez y condiciona datos demo (incluidas evaluaciones base de ejemplo) a `NMG_SEED_DEMO=1` (`1.3`).
+- `run_migrations` idempotente agregando columnas `registration_meta_json`, `privacy_accepted_at` y `privacy_version`, sin insertar evaluaciones falsas y ejecutando `recalculate_category_attendance!(nil)` al final.
+
+### 4. `sw.js`
+- Excluye `/uploads/` del `CacheStorage` del Service Worker (`1.1`).
+
+### 5. `src/store.js`
+- Persistencia de borradores de pase de lista en `localStorage` (`nmg_rollcall_draft_<userId>_<sessionId>`), protección contra sobrescritura en `applyServerState` y limpieza al guardar en `saveRollCall` (`4.1`).
+- `getLastStateSyncAt`, `hasUnsavedRollCallDraft` y `refreshStateSilently` para refresco seguro (`4.2`).
+- Ajuste del toast en `register()` para cuentas pendientes (`1.2`).
+- Eliminadas `rejectPaymentProof` y `reportParentPayment` (`Fase 3`).
+
+### 6. `src/app.js`
+- Muestra `renderRestrictedStatusScreen` para cualquier cuenta con `status !== 'approved'` (`pending_coach` y `pending_member`) (`1.2`).
+- Listener `visibilitychange` que refresca estado si pasaron `> 60 s` sin modal abierto, sin borrador de lista pendiente y sin inputs enfocados (`4.2`).
+
+### 7. `src/views/auth.js`
+- Casilla obligatoria `#reg-privacy` y modal de Aviso de Privacidad marcado como **BORRADOR SUJETO A REVISIÓN LEGAL** (`2026-12-BORRADOR-v1`), usando `legalName` del club e informando visibilidad interna de nombre y desempeño deportivo (`C`).
+
+### 8. `src/views/roster.js`
+- En `openSelfEditProfileModal`, el selector `#sp-cat` queda `disabled` cuando el usuario no es Coach aprobado (`tutor-categoría`).
+
+### 9. `src/views/settings.js`
+- Agrega el campo de texto `"Razón social (para el Aviso de Privacidad)"` ligado a `legalName`.
+
+### 10. `index.html` y módulos `src/**/*.js`
+- Actualización de sufijo de caché de módulos ES (`?v=38`) para mantener una única instancia singleton de `store.js`.
+
+---
+
+## Verificación y Despliegue en el Servidor de Producción (detrás de Caddy)
+
+Ejecuta estos comandos en el servidor real antes de levantar el servicio:
+
+```bash
+ruby -v
+bundle install
+```
+
+Para arrancar el servidor detrás de **Caddy** (escuchando solo en loopback, leyendo `X-Forwarded-For` real y marcando cookies `Secure`):
+
+```bash
+NMG_DATA_DIR=/var/lib/nmg-academy HOST=127.0.0.1 PORT=4173 TRUST_PROXY=1 FORCE_HTTPS=1 bundle exec ruby server.rb
+```
+
+Ejemplo mínimo de `Caddyfile`:
+
+```caddyfile
+tu-dominio.com {
+    reverse_proxy 127.0.0.1:4173
+}
+```
+
+---
+
+## Empaquetado Docker, Blueprint de Render y Respaldos Externos
+
+Se agregaron los artefactos de despliegue y operación en la nube **sin modificar el código de la aplicación (`server.rb`, `db/database.rb`, `src/**`)**:
+
+1. **`entrypoint.sh` + `Dockerfile` (`ruby:3.3-slim`):**
+   - Instala `build-essential`, `libsqlite3-dev` y `gosu`, copia `Gemfile` (`Gemfile.lock*`) y ejecuta `bundle install`.
+   - Crea el usuario sin privilegios `nmg` y prepara `/data/backups` y `/data/uploads`.
+   - `ENTRYPOINT ["/app/entrypoint.sh"]` arranca como `root` únicamente para crear `/data/backups` y `/data/uploads`, corregir permisos del disco persistente montado por Render (`chown -R nmg:nmg /data`) y ceder ejecución como **PID 1** al usuario `nmg` mediante `exec gosu nmg "$@"` (apagado limpio con `SIGTERM` en `CMD ["ruby", "server.rb"]`).
+   - Variables por defecto en la imagen: `HOST=0.0.0.0`, `PORT=4173`, `FORCE_HTTPS=1`, `TRUST_PROXY=1`, `NMG_DATA_DIR=/data`.
+
+2. **`.dockerignore` y `.gitignore`:**
+   - `.dockerignore` excluye `.git`, `.env*`, `db/*.sqlite*`, `backups/`, `uploads/`, `*.zip`, `*.log`, los volcados `*.txt`, `test_nmg.sh`, `respaldo_externo.sh`, `render.yaml`, `CAMBIOS.md` y `GUIA_DESPLIEGUE_Y_RESPALDOS.md` para mantener la imagen limpia.
+   - `.gitignore` evita subir por error `.env*`, `db/*.sqlite*`, `backups/`, `uploads/`, `*.zip` o los volcados `.txt` al repositorio de GitHub.
+
+3. **`render.yaml` (Blueprint para Render):**
+   - Servicio `web` con `runtime: docker`, plan de pago (`plan: starter`), `autoDeploy: false` y `healthCheckPath: /api/health`.
+   - Disco persistente `nmg-data` de `1 GB` montado en `/data`.
+   - Variables: `NMG_DATA_DIR=/data`, `HOST=0.0.0.0`, `TRUST_PROXY="1"`, `FORCE_HTTPS="1"` y `NMG_ADMIN_PASSWORD` con `sync: false` (se captura únicamente en el panel de Render).
+
+4. **`respaldo_externo.sh` y `GUIA_DESPLIEGUE_Y_RESPALDOS.md`:**
+   - `respaldo_externo.sh`: script interactivo o automatizable por variables de entorno que inicia sesión como Coach, descarga una instantánea en caliente (`SQLite3::Backup`) desde `GET /api/admin/backup`, cierra la sesión temporal, verifica la cabecera SQLite y `PRAGMA integrity_check = ok`, guarda en `~/Respaldos-NMG-Academy/` con permisos `0600` y rota conservando las últimas 30 copias.
+   - `GUIA_DESPLIEGUE_Y_RESPALDOS.md`: guía paso a paso en español sin tecnicismos (GitHub + Render Blueprint, dominio propio con SSL, carga inicial de la base usando `.backup` de SQLite y nunca copiando en caliente, actualizaciones manuales sin perder datos, respaldos externos, restauración segura limpiando `-wal`/`-shm` y checklist final de lanzamiento).
+
+### Comandos para generar `Gemfile.lock` y validar Docker en una máquina con Docker instalado
+
+En esta Mac local no hay runtime de contenedores instalado (`docker`, `podman`, `colima`, `orbctl` ausentes) y el Ruby del sistema es `2.6.10` con `bundler 1.17.2` + `sqlite3 1.3.13` (generar `Gemfile.lock` con Ruby `2.6` fijaría `sqlite3 1.3.13` y `BUNDLED WITH 1.17.2`, rompiendo la compilación en `ruby:3.3-slim`). Por ello se mantuvo `COPY Gemfile Gemfile.lock* ./` para que Render construya limpiamente, y al contar con Docker puedes extraer el `Gemfile.lock` genuino de `ruby:3.3-slim` y correr las pruebas de contenedor así:
+
+```bash
+# 1. Construir imagen y extraer Gemfile.lock real generado en Ruby 3.3
+docker build -t nmg-academy .
+docker run --rm --entrypoint cat nmg-academy /app/Gemfile.lock > Gemfile.lock
+
+# 2. Simular disco /data propiedad de root (como Render) y comprobar creación de BD y /api/health
+VOL_ROOT="$(mktemp -d)"
+docker run --rm -v "$VOL_ROOT:/data" --entrypoint chown nmg-academy root:root /data
+docker run -d --name nmg-render-sim -p 4173:4173 \
+  -e NMG_ADMIN_PASSWORD="ClavePruebaSegura123!" \
+  -v "$VOL_ROOT:/data" \
+  nmg-academy
+sleep 2
+curl -fsS http://127.0.0.1:4173/api/health
+docker exec nmg-render-sim stat -c "%U:%G %n" /data /data/nmg_academy.sqlite /data/backups /data/uploads
+docker rm -f nmg-render-sim && rm -rf "$VOL_ROOT"
+
+# 3. Correr test_nmg.sh dentro del contenedor contra una carpeta temporal aislada (/tmp/nmg-test)
+docker run --rm \
+  -v "$PWD/test_nmg.sh:/tmp/test_nmg.sh:ro" \
+  -e NMG_DATA_DIR=/tmp/nmg-test \
+  -e PORT=4174 \
+  -e HOST=127.0.0.1 \
+  -e TRUST_PROXY=0 \
+  -e NMG_SEED_DEMO=1 \
+  -e NMG_ADMIN_PASSWORD="NMG2026!" \
+  --entrypoint /bin/sh \
+  nmg-academy -c '
+    mkdir -p /tmp/nmg-test && chown -R nmg:nmg /tmp/nmg-test
+    gosu nmg ruby /app/server.rb >/tmp/srv.log 2>&1 &
+    sleep 2
+    NMG_TEST_URL=http://127.0.0.1:4174 gosu nmg /tmp/test_nmg.sh
+  '
+```
+
+### Registro transparente de pruebas ejecutadas vs. no ejecutadas en este entorno
+
+- **Probado de verdad en esta Mac:**
+  - Validación de sintaxis POSIX/Bash (`sh -n entrypoint.sh`, `bash -n respaldo_externo.sh`).
+  - Copia limpia del árbol de código aplicando las exclusiones exactas de `.dockerignore` (sin `db/*.sqlite*`), arrancando vía `./entrypoint.sh ruby server.rb` contra un directorio `NMG_DATA_DIR` vacío: creó `nmg_academy.sqlite`, `backups/` y `uploads/`, y `GET /api/health` respondió `200` con `{"ok":true,"dbSizeBytes":4096,"usersCount":1,"playersCount":0}`.
+  - Ejecución completa de `./test_nmg.sh` contra una carpeta temporal aislada (`/tmp/...`, **sin tocar la base real** en `nmg-academy-data`): **`12 pasaron, 0 fallaron`**.
+  - Ejecución real extremo a extremo de `./respaldo_externo.sh` contra `http://127.0.0.1:4173`: login, descarga de `/api/admin/backup`, logout, verificación de cabecera y `PRAGMA integrity_check = ok`.
+  - Verificación HTTP en el servidor activo de que `/entrypoint.sh`, `/render.yaml`, `/respaldo_externo.sh`, `/GUIA_DESPLIEGUE_Y_RESPALDOS.md`, `/.dockerignore` y `/.gitignore` devuelven **`404`**.
+- **No se pudo probar de verdad en esta Mac (por ausencia de Docker / Podman / Colima / OrbStack):**
+  - `docker build` real de `ruby:3.3-slim` e instalación de `gosu` + `bundle install` dentro del contenedor Linux.
+  - Generación de `Gemfile.lock` desde dentro de la imagen `ruby:3.3-slim` (no se generó con el Ruby `2.6.10` local a propósito para no fijar `sqlite3 1.3.13` ni `BUNDLED WITH 1.17.2`, que fallarían en Ruby `3.3`).
+  - Ejecución de la rama `id -u == 0` (`chown -R nmg:nmg /data` + `exec gosu nmg "$@"`) sobre un volumen Docker real propiedad de `root` y corrida de `test_nmg.sh` dentro del contenedor Linux.
+
