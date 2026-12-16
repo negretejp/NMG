@@ -188,6 +188,16 @@ class LoginRateLimiter
     end
   end
 
+  def clear_identifier!(identifier)
+    key_id = identifier.to_s.strip.downcase
+    return if key_id.empty?
+
+    @mutex.synchronize do
+      @email_failures.delete(key_id)
+      @pair_failures.delete_if { |k, _| k.start_with?("#{key_id}|") }
+    end
+  end
+
   private
 
   def prune_map!(map, key, cutoff)
@@ -558,6 +568,8 @@ server.mount_proc('/api') do |req, res|
       body = parse_json_body(req)
       result = DB.admin_reset_user_password(Regexp.last_match(1), body['newPassword'])
       next json_res(req, res, 400, { error: result[:error] }) if result[:error]
+      LOGIN_LIMITER.clear_identifier!(DB.normalize_login_key(result[:phone]))
+      LOGIN_LIMITER.clear_identifier!(DB.normalize_login_key(result[:email]))
       json_res(req, res, 200, { state: DB.build_state_for(current_user) })
 
     elsif method == 'DELETE' && path =~ %r{\A/registrations/([^/]+)\z}
