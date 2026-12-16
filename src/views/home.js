@@ -17,7 +17,7 @@ import {
   setSelectedSessionId,
   setTab,
 } from '../store.js?v=39';
-import { buildWhatsappUrl, cleanJersey, esc, formatDisplayName, logoTag, openModal, scoreRingSvg, sessionMatchesCategory, sortSessionsChronologically, streakFlameHtml, todayIso, withLoading } from '../utils.js?v=27';
+import { buildWhatsappUrl, cleanJersey, esc, formatDisplayName, logoTag, openModal, sessionMatchesCategory, sortSessionsChronologically, streakFlameHtml, todayIso, withLoading } from '../utils.js?v=27';
 
 async function mountPushOptInBanner(slot) {
   if (!slot) return;
@@ -77,23 +77,19 @@ export function renderHome(container) {
 }
 
 function renderMemberHeroBanner({ greetingName, childLabel = '', player, isUpToDate, monthlyAmount }) {
-  const attendancePct = Math.max(0, Math.min(100, Number(player.attendanceRate) || 0));
   const jerseyNumber = cleanJersey(player.jersey);
   return `
     <section class="member-hero-banner">
       <div class="hero-top-row">
-        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
-          ${scoreRingSvg(attendancePct, 74, false)}
-          <div>
-            <div class="hero-name-streak-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 6px;">
-              <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.025em;color:var(--ink);line-height:1.12;">Hola, ${esc(formatDisplayName(greetingName))}</h1>
-              ${streakFlameHtml(player.streak || 0)}
-            </div>
-            <div style="font-size:14px;color:var(--ink-secondary);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              ${childLabel ? `<span style="font-weight:700;color:var(--ink);">${esc(childLabel)}</span>` : ''}
-              <span class="badge badge-purple">${esc(player.category)}</span>
-              ${jerseyNumber ? `<span class="badge badge-muted hero-jersey-badge">${icon('jersey', 14)} ${esc(jerseyNumber)}</span>` : ''}
-            </div>
+        <div>
+          <div class="hero-name-streak-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 6px;">
+            <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.025em;color:var(--ink);line-height:1.12;">Hola, ${esc(formatDisplayName(greetingName))}</h1>
+            ${streakFlameHtml(player.streak || 0)}
+          </div>
+          <div style="font-size:14px;color:var(--ink-secondary);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${childLabel ? `<span style="font-weight:700;color:var(--ink);">${esc(childLabel)}</span>` : ''}
+            <span class="badge badge-purple">${esc(player.category)}</span>
+            ${jerseyNumber ? `<span class="badge badge-muted hero-jersey-badge">${icon('jersey', 14)} ${esc(jerseyNumber)}</span>` : ''}
           </div>
         </div>
 
