@@ -1,5 +1,6 @@
 import { icon } from '../icons.js?v=28';
 import { renderCalendarSection } from '../components/calendar.js?v=38';
+import { setRegistrationsFilter } from './registrations.js?v=39';
 import {
   CATEGORIES,
   enablePushNotifications,
@@ -126,6 +127,7 @@ function renderCoachHome(container, state) {
     activePlayers.reduce((s, p) => s + p.attendanceRate, 0) / Math.max(1, activePlayers.length)
   );
   const pendingRegs = (state.registrations || []).filter((r) => r.status === 'pending');
+  const resetRegs = (state.registrations || []).filter((r) => r.resetRequested);
   const orderedCoachSessions = sortSessionsChronologically(state.sessions || [], realToday);
   const upcomingCoachSessions = orderedCoachSessions.filter((s) => s.status !== 'Cancelada' && s.status !== 'Completada');
   const homeCoachSessions = (upcomingCoachSessions.length > 0 ? upcomingCoachSessions : orderedCoachSessions.filter((s) => s.status !== 'Cancelada')).slice(0, 3);
@@ -158,6 +160,16 @@ function renderCoachHome(container, state) {
       </section>
 
       <div id="home-push-banner-mount"></div>
+
+      ${resetRegs.length > 0 ? `
+        <div class="pending-banner" style="border-color:rgba(124,58,237,0.45);">
+          <div>
+            <strong style="display:block;font-size:14.5px;">${icon('key', 14)} ${resetRegs.length} ${resetRegs.length === 1 ? 'cuenta pidió nueva clave' : 'cuentas pidieron nueva clave'}</strong>
+            <span style="font-size:12.5px;color:var(--ink-secondary);">${esc(resetRegs.map((r) => r.name).join(', '))}</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="coach-home-go-resets">Ir a Clave</button>
+        </div>
+      ` : ''}
 
       ${pendingRegs.length > 0 ? `
         <div class="pending-banner">
@@ -277,6 +289,10 @@ function renderCoachHome(container, state) {
   mountPushOptInBanner(container.querySelector('#home-push-banner-mount'));
   renderCalendarSection(container.querySelector('#home-calendar-mount'), state, { role: 'coach' });
 
+  container.querySelector('#coach-home-go-resets')?.addEventListener('click', () => {
+    setRegistrationsFilter('Claves');
+    setTab('registrations');
+  });
   container.querySelectorAll('[data-go-tab]').forEach((btn) => {
     btn.addEventListener('click', () => setTab(btn.getAttribute('data-go-tab')));
   });
@@ -461,6 +477,10 @@ function renderParentHome(container, state) {
     );
   });
 
+  container.querySelector('#coach-home-go-resets')?.addEventListener('click', () => {
+    setRegistrationsFilter('Claves');
+    setTab('registrations');
+  });
   container.querySelectorAll('[data-go-tab]').forEach((btn) => {
     btn.addEventListener('click', () => setTab(btn.getAttribute('data-go-tab')));
   });
@@ -563,6 +583,10 @@ function renderStudentHome(container, state) {
     });
   }
 
+  container.querySelector('#coach-home-go-resets')?.addEventListener('click', () => {
+    setRegistrationsFilter('Claves');
+    setTab('registrations');
+  });
   container.querySelectorAll('[data-go-tab]').forEach((btn) => {
     btn.addEventListener('click', () => setTab(btn.getAttribute('data-go-tab')));
   });

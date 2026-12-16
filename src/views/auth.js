@@ -1,7 +1,7 @@
 import { icon } from '../icons.js?v=27';
 import { buildPrivacyNoticeModalHtml, PRIVACY_NOTICE_VERSION } from '../privacy-notice.js?v=43';
 import { ASSIGNABLE_CATEGORIES, getClubSettings, login, register, requestPasswordReset } from '../store.js?v=39';
-import { esc, logoTag, openModal, withLoading } from '../utils.js?v=26';
+import { buildWhatsappUrl, esc, logoTag, openModal, withLoading } from '../utils.js?v=27';
 
 let portalType = 'members'; // 'members' | 'staff'
 let authMode = 'login'; // 'login' | 'register'
@@ -373,39 +373,58 @@ export function renderAuth(container, onOpenInstall) {
   container.querySelector('#auth-footer-privacy-btn')?.addEventListener('click', showPrivacy);
 
   container.querySelector('#forgot-pw-btn')?.addEventListener('click', () => {
+    const club = getClubSettings();
     openModal(
       `
         <div class="modal-header">
           <strong style="font-size:18px;">Recuperar contraseña</strong>
           <button class="icon-btn" data-close-modal>${icon('close', 15)}</button>
         </div>
-        <p style="margin:0 0 14px;font-size:13.5px;color:var(--ink-secondary);">
-          Ingresa tu número de WhatsApp registrado para solicitar una clave temporal al entrenador.
-        </p>
-        <form id="forgot-form" style="display:grid;gap:14px;">
-          <div>
-            <label class="field-label" for="fp-email">Número de WhatsApp (10 dígitos)</label>
-            <input class="input tabular" id="fp-email" type="tel" value="${esc(formDraft.loginEmail)}" placeholder="Ej. 55 1234 5678" required />
-          </div>
-          <div>
-            <label class="field-label" for="fp-phone">Confirma los últimos 4 dígitos</label>
-            <input class="input tabular" id="fp-phone" maxlength="10" placeholder="Ej. 5678" required />
-          </div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
-            <button type="button" class="btn btn-light" data-close-modal>Cancelar</button>
-            <button type="submit" class="btn btn-primary" id="fp-submit">Enviar solicitud</button>
-          </div>
-        </form>
+        <div id="forgot-body">
+          <p style="margin:0 0 14px;font-size:13.5px;color:var(--ink-secondary);line-height:1.5;">
+            Ingresa tu WhatsApp (o correo) con el que te registraste. Tu cuenta le aparecerá al Coach en <strong>Solicitudes → Clave</strong> para que te asigne una nueva contraseña temporal.
+          </p>
+          <form id="forgot-form" style="display:grid;gap:14px;">
+            <div>
+              <label class="field-label" for="fp-email">WhatsApp registrado (10 dígitos) o correo</label>
+              <input class="input tabular" id="fp-email" type="text" value="${esc(formDraft.loginEmail)}" placeholder="Ej. 55 1234 5678" required />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
+              <button type="button" class="btn btn-light" data-close-modal>Cancelar</button>
+              <button type="submit" class="btn btn-primary" id="fp-submit">Enviar solicitud al Coach</button>
+            </div>
+          </form>
+        </div>
       `,
       (root, close) => {
         root.querySelector('#forgot-form')?.addEventListener('submit', (e) => {
           e.preventDefault();
+          const identifier = root.querySelector('#fp-email').value.trim();
           withLoading(root.querySelector('#fp-submit'), async () => {
-            const ok = await requestPasswordReset(
-              root.querySelector('#fp-email').value,
-              root.querySelector('#fp-phone').value
+            const ok = await requestPasswordReset(identifier, '');
+            if (!ok) return;
+            const body = root.querySelector('#forgot-body');
+            if (!body) {
+              close();
+              return;
+            }
+            const wa = buildWhatsappUrl(
+              club.clubWhatsapp,
+              `Hola Coach, solicité recuperar mi contraseña en NMG Academy. Mi usuario es: ${identifier}`
             );
-            if (ok) close();
+            body.innerHTML = `
+              <div style="padding:14px;border-radius:12px;background:var(--surface-subtle);border:1px solid var(--border);margin-bottom:16px;">
+                <span class="badge badge-success" style="margin-bottom:8px;">Solicitud enviada al Coach</span>
+                <p style="margin:6px 0 0;font-size:13.5px;color:var(--ink-secondary);line-height:1.5;">
+                  Tu cuenta ya le apareció al Coach en <strong>Solicitudes → Clave</strong>. Pídele tu nueva clave temporal al Coach para volver a iniciar sesión.
+                </p>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+                ${wa ? `<a class="btn btn-light" href="${esc(wa)}" target="_blank" rel="noopener">${icon('phone', 14)} Avisar por WhatsApp</a>` : ''}
+                <button type="button" class="btn btn-primary" data-close-modal>Entendido</button>
+              </div>
+            `;
+            body.querySelector('[data-close-modal]')?.addEventListener('click', close);
           });
         });
       }

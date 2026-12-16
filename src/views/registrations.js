@@ -13,12 +13,17 @@ import { buildWhatsappUrl, esc, openModal, withLoading } from '../utils.js?v=26'
 let regFilter = 'Todos';
 let regSearch = '';
 
+export function setRegistrationsFilter(nextFilter) {
+  regFilter = nextFilter || 'Todos';
+}
+
 export function renderRegistrations(container) {
   const state = getState();
   const regs = state.registrations || [];
   const players = state.players || [];
   const pendingCount = regs.filter((r) => r.status === 'pending').length;
-  const resetCount = regs.filter((r) => r.resetRequested).length;
+  const resetRegs = regs.filter((r) => r.resetRequested);
+  const resetCount = resetRegs.length;
 
   container.innerHTML = `
     <div class="section-stack">
@@ -48,15 +53,39 @@ export function renderRegistrations(container) {
         </div>
       </div>
 
+      ${resetCount > 0 ? `
+        <div class="card" style="border-color:rgba(124,58,237,0.45);background:rgba(124,58,237,0.08);">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;">
+            <div>
+              <strong style="font-size:15px;display:block;">${icon('key', 15)} ${resetCount} ${resetCount === 1 ? 'cuenta pidió recuperar contraseña' : 'cuentas pidieron recuperar contraseña'}</strong>
+              <span style="font-size:13px;color:var(--ink-secondary);">Asigna una clave temporal y compártela con el usuario para que vuelva a entrar.</span>
+            </div>
+          </div>
+          <div style="display:grid;gap:8px;">
+            ${resetRegs.map((r) => `
+              <div class="list-item-card" style="padding:10px 14px;">
+                <div>
+                  <strong style="font-size:14px;">${esc(r.name)}</strong>
+                  <span style="font-size:12.5px;color:var(--ink-muted);margin-left:8px;">${esc(r.phone || r.email)}</span>
+                </div>
+                <button class="btn btn-primary btn-sm" data-reset-pw="${esc(r.id)}">${icon('key', 13)} Asignar clave</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       <div class="card">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;">
           <div class="pill-bar">
-            ${['Todos', 'Pendientes', 'Aprobados', 'Rechazados'].map((f) => `
-              <button class="filter-pill ${regFilter === f ? 'active' : ''}" data-reg-filter="${f}">${f}</button>
+            ${['Todos', 'Pendientes', 'Claves', 'Aprobados', 'Rechazados'].map((f) => `
+              <button class="filter-pill ${regFilter === f ? 'active' : ''}" data-reg-filter="${f}">
+                ${f === 'Claves' && resetCount > 0 ? `Claves (${resetCount})` : f}
+              </button>
             `).join('')}
           </div>
           <div style="position:relative;min-width:260px;flex:1;max-width:340px;">
-            <input class="input" id="reg-search-input" value="${esc(regSearch)}" placeholder="Buscar por nombre o correo..." style="padding-left:36px;" />
+            <input class="input" id="reg-search-input" value="${esc(regSearch)}" placeholder="Buscar por nombre, WhatsApp o correo..." style="padding-left:36px;" />
             <span style="position:absolute;left:11px;top:11px;color:var(--ink-muted);">${icon('search', 15)}</span>
           </div>
         </div>
@@ -85,15 +114,17 @@ export function renderRegistrations(container) {
     const q = regSearch.trim().toLowerCase();
     const filtered = regs.filter((r) => {
       if (regFilter === 'Pendientes' && r.status !== 'pending' && !r.resetRequested) return false;
+      if (regFilter === 'Claves' && !r.resetRequested) return false;
       if (regFilter === 'Aprobados' && r.status !== 'approved') return false;
       if (regFilter === 'Rechazados' && r.status !== 'rejected') return false;
       if (!q) return true;
       return (
         r.name.toLowerCase().includes(q) ||
         r.email.toLowerCase().includes(q) ||
+        (r.phone || '').toLowerCase().includes(q) ||
         (r.childName || '').toLowerCase().includes(q)
       );
-    });
+    }).sort((a, b) => Number(Boolean(b.resetRequested)) - Number(Boolean(a.resetRequested)));
 
     tbody.innerHTML = filtered.length === 0
       ? `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--ink-muted);">Sin registros que coincidan con la búsqueda.</td></tr>`
@@ -149,7 +180,7 @@ export function renderRegistrations(container) {
                     <button class="btn btn-danger-soft btn-sm" data-reject-reg="${esc(r.id)}">Rechazar</button>
                   ` : ''}
                   <button class="btn ${r.resetRequested ? 'btn-primary' : 'btn-light'} btn-sm" data-reset-pw="${esc(r.id)}" title="Asignar contraseña temporal">
-                    ${icon('key', 13)} Clave
+                    ${icon('key', 13)} ${r.resetRequested ? 'Asignar clave' : 'Clave'}
                   </button>
                   ${r.id !== state.user?.id ? `
                     <button class="icon-btn" style="width:30px;height:30px;" data-del-user="${esc(r.id)}" title="Eliminar cuenta de usuario">
@@ -198,6 +229,14 @@ export function renderRegistrations(container) {
 
   paintRows();
 
+  container.querySelectorAll('[data-reset-pw]').forEach((btn) => {
+    if (btn.closest('#regs-tbody')) return;
+    btn.addEventListener('click', () => {
+      const userObj = regs.find((x) => x.id === btn.getAttribute('data-reset-pw'));
+      if (userObj) openAdminResetModal(userObj);
+    });
+  });
+
   container.querySelectorAll('[data-reg-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
       regFilter = btn.getAttribute('data-reg-filter');
@@ -208,6 +247,14 @@ export function renderRegistrations(container) {
   container.querySelector('#reg-search-input')?.addEventListener('input', (e) => {
     regSearch = e.target.value;
     paintRows();
+
+  container.querySelectorAll('[data-reset-pw]').forEach((btn) => {
+    if (btn.closest('#regs-tbody')) return;
+    btn.addEventListener('click', () => {
+      const userObj = regs.find((x) => x.id === btn.getAttribute('data-reset-pw'));
+      if (userObj) openAdminResetModal(userObj);
+    });
+  });
   });
 
   container.querySelector('#btn-export-regs')?.addEventListener('click', () => {
