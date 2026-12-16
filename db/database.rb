@@ -504,7 +504,7 @@ class NmgDatabase
     { ok: true }
   end
 
-  def request_password_reset(identifier, phone)
+  def request_password_reset(identifier, _phone = nil)
     raw_id = identifier.to_s.strip
     p10 = normalize_phone_10(raw_id)
     if !raw_id.include?('@') && p10.empty?
@@ -515,26 +515,27 @@ class NmgDatabase
     end
 
     user = find_user_by_identifier(raw_id)
-    if user
-      digits_in = phone.to_s.gsub(/\D/, '')
-      digits_db = user['phone'].to_s.gsub(/\D/, '')
-      if digits_db.empty? || p10 == digits_db[-10, 10] || (!digits_in.empty? && digits_db.end_with?(digits_in[-4, 4] || digits_in))
-        exec('UPDATE users SET reset_requested = 1 WHERE id = ?;', [user['id']])
-      end
+    unless user
+      return { error: 'No encontramos una cuenta registrada con ese WhatsApp o correo.' }
     end
+    if user['status'] == 'rejected'
+      return { error: 'Esta cuenta no está activa. Contacta directamente al Coach.' }
+    end
+
+    exec('UPDATE users SET reset_requested = 1 WHERE id = ?;', [user['id']])
     { ok: true }
   end
 
   def admin_reset_user_password(user_id, new_pw)
     return { error: 'La clave temporal debe tener al menos 6 caracteres.' } if new_pw.to_s.length < 6
-    user = query('SELECT id FROM users WHERE id = ? LIMIT 1;', [user_id.to_s]).first
+    user = query('SELECT id, phone, email FROM users WHERE id = ? LIMIT 1;', [user_id.to_s]).first
     return { error: 'Usuario no encontrado.' } unless user
     pw_hash = hash_password(new_pw.to_s)
     with_transaction do
       exec('UPDATE users SET password_hash = ?, reset_requested = 0 WHERE id = ?;', [pw_hash, user_id.to_s])
       exec('DELETE FROM auth_tokens WHERE user_id = ?;', [user_id.to_s])
     end
-    { ok: true }
+    { ok: true, phone: user['phone'].to_s, email: user['email'].to_s }
   end
 
   def delete_user_account(admin_user_id, target_user_id)
@@ -1122,7 +1123,7 @@ class NmgDatabase
       registrations = query(<<~SQL).map do |u|
         SELECT id, name, email, phone, role, category_requested, child_name, status, player_id, reset_requested, registration_meta_json, created_at
         FROM users
-        ORDER BY CASE WHEN status = 'pending' OR reset_requested = 1 THEN 0 ELSE 1 END, created_at DESC;
+        ORDER BY CASE WHEN reset_requested = 1 THEN 0 WHEN status = 'pending' THEN 1 ELSE 2 END, created_at DESC;
       SQL
         rmeta = safe_json_parse(u['registration_meta_json'], {})
         {
