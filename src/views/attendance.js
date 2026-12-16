@@ -48,10 +48,14 @@ export function renderAttendance(container) {
 
   const draft = activeSession ? getDraftRollCall(activeSession.id) : {};
   const counts = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
+  const rsvpCounts = { going: 0, notGoing: 0 };
   sessionPlayers.forEach((p) => {
     const st = draft[p.id] || '';
     if (st && counts[st] !== undefined) counts[st] += 1;
     else counts.unmarked += 1;
+    const r = activeSession?.rsvps?.[p.id];
+    if (r === 'going') rsvpCounts.going += 1;
+    else if (r === 'not_going') rsvpCounts.notGoing += 1;
   });
 
   container.innerHTML = `
@@ -115,8 +119,14 @@ export function renderAttendance(container) {
               </div>
             </div>
 
-            <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:14px;" class="tabular">
-              ${counts.present} presentes · ${counts.late} retardos · ${counts.absent} ausentes · ${counts.unmarked} sin marcar
+            <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;" class="tabular">
+              <span>${counts.present} presentes · ${counts.late} retardos · ${counts.absent} ausentes · ${counts.unmarked} sin marcar</span>
+              ${rsvpCounts.going > 0 || rsvpCounts.notGoing > 0 ? `
+                <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${rsvpCounts.going > 0 ? `<span class="badge badge-success" style="font-size:11.5px;padding:2px 8px;">${icon('check', 11)} ${rsvpCounts.going} ${rsvpCounts.going === 1 ? 'confirmó' : 'confirmaron'}</span>` : ''}
+                  ${rsvpCounts.notGoing > 0 ? `<span class="badge badge-danger" style="font-size:11.5px;padding:2px 8px;">${rsvpCounts.notGoing} ${rsvpCounts.notGoing === 1 ? 'avisó falta' : 'avisaron falta'}</span>` : ''}
+                </span>
+              ` : ''}
             </div>
 
             ${activeSession.status === 'Cancelada' ? `
@@ -137,11 +147,19 @@ export function renderAttendance(container) {
                       <span class="avatar">${esc(p.initials)}</span>
                       <div>
                         <strong style="font-size:15px;display:block;">${esc(formatDisplayName(p.name))}</strong>
-                        ${rsvp === 'not_going' || rsvp === 'excuse_request' || rsvpNote ? `
-                          <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">
-                            ${rsvp === 'not_going' ? 'Avisó falta' : rsvp === 'excuse_request' ? 'Justificante' : ''}${rsvpNote ? ` · ${esc(rsvpNote)}` : ''}
+                        ${rsvp === 'going' ? `
+                          <div style="margin-top:4px;">
+                            <span class="badge badge-success" style="font-size:11.5px;padding:2px 8px;display:inline-flex;align-items:center;gap:4px;">
+                              ${icon('check', 11)} Confirmó asistencia
+                            </span>
                           </div>
-                        ` : ''}
+                        ` : (rsvp === 'not_going' || rsvp === 'excuse_request' || rsvpNote ? `
+                          <div style="margin-top:4px;">
+                            <span class="badge ${rsvp === 'not_going' ? 'badge-danger' : 'badge-warning'}" style="font-size:11.5px;padding:2px 8px;">
+                              ${rsvp === 'not_going' ? 'Avisó falta' : rsvp === 'excuse_request' ? 'Justificante' : 'Aviso'}${rsvpNote ? ` · ${esc(rsvpNote)}` : ''}
+                            </span>
+                          </div>
+                        ` : '')}
                       </div>
                     </div>
 

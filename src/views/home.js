@@ -76,33 +76,36 @@ export function renderHome(container) {
   }
 }
 
-function renderInlineProgressBars(player, labelPrefix = 'Evaluación general') {
-  const ratingPct = Math.max(0, Math.min(100, Number(player.rating) || 0));
+function renderMemberHeroBanner({ greetingName, childLabel = '', player, isUpToDate, monthlyAmount }) {
   const attendancePct = Math.max(0, Math.min(100, Number(player.attendanceRate) || 0));
+  const jerseyNumber = cleanJersey(player.jersey);
   return `
-    <div class="hero-progress-grid">
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13.5px;margin-bottom:8px;">
-          <strong style="color:var(--ink);">${esc(labelPrefix)} (${esc(player.level)})</strong>
-          <span class="tabular accent-violet-text" style="font-weight:800;">${ratingPct}/100</span>
+    <section class="member-hero-banner">
+      <div class="hero-top-row">
+        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+          ${scoreRingSvg(attendancePct, 74, false)}
+          <div>
+            <div class="hero-name-streak-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 6px;">
+              <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.025em;color:var(--ink);line-height:1.12;">Hola, ${esc(formatDisplayName(greetingName))}</h1>
+              ${streakFlameHtml(player.streak || 0)}
+            </div>
+            <div style="font-size:14px;color:var(--ink-secondary);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${childLabel ? `<span style="font-weight:700;color:var(--ink);">${esc(childLabel)}</span>` : ''}
+              <span class="badge badge-purple">${esc(player.category)}</span>
+              ${jerseyNumber ? `<span class="badge badge-muted hero-jersey-badge">${icon('jersey', 14)} ${esc(jerseyNumber)}</span>` : ''}
+            </div>
+          </div>
         </div>
-        <div class="home-progress-track track-violet">
-          <div class="home-progress-fill fill-violet" style="width:${ratingPct}%;"></div>
-        </div>
-      </div>
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13.5px;margin-bottom:8px;">
-          <strong style="color:var(--ink);display:inline-flex;align-items:center;gap:8px;">
-            Asistencia en cancha
-            ${player.streak > 0 ? streakFlameHtml(player.streak, 'racha') : ''}
+
+        <button type="button" data-go-tab="payments" class="member-pay-chip">
+          <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);display:block;margin-bottom:3px;">Mensualidad</span>
+          <strong class="tabular" style="font-size:20px;display:block;line-height:1.2;color:${isUpToDate ? 'var(--success-solid)' : 'var(--warning-solid)'};">
+            ${isUpToDate ? 'Al corriente' : `${formatMXN(monthlyAmount)}`}
           </strong>
-          <span class="tabular accent-indigo-text" style="font-weight:800;">${attendancePct}%</span>
-        </div>
-        <div class="home-progress-track track-indigo">
-          <div class="home-progress-fill fill-indigo" style="width:${attendancePct}%;"></div>
-        </div>
+          <span style="font-size:11.5px;color:var(--ink-muted);display:block;margin-top:2px;">${isUpToDate ? 'Pagada' : 'Pendiente'}</span>
+        </button>
       </div>
-    </div>
+    </section>
   `;
 }
 
@@ -185,15 +188,31 @@ function renderCoachHome(container, state) {
             <div class="list-stack">
               ${homeCoachSessions.length === 0 ? `
                 <p style="margin:0;color:var(--ink-muted);">No hay prácticas próximas programadas.</p>
-              ` : homeCoachSessions.map((s) => `
-                <div class="list-item-card">
-                  <div>
-                    <strong style="font-size:15px;display:block;margin-bottom:3px;">${esc(s.title)}</strong>
-                    <span style="font-size:13px;color:var(--ink-muted);">${esc(s.dateLabel)} · ${esc(s.time)}</span>
+              ` : homeCoachSessions.map((s) => {
+                const matchingPlayers = state.players.filter((p) => p.activeStatus !== 'Baja' && sessionMatchesCategory(s.category, p.category));
+                let goingCount = 0;
+                let notGoingCount = 0;
+                matchingPlayers.forEach((p) => {
+                  const r = s.rsvps?.[p.id];
+                  if (r === 'going') goingCount += 1;
+                  else if (r === 'not_going') notGoingCount += 1;
+                });
+                return `
+                  <div class="list-item-card">
+                    <div>
+                      <strong style="font-size:15px;display:block;margin-bottom:3px;">${esc(s.title)}</strong>
+                      <span style="font-size:13px;color:var(--ink-muted);">${esc(s.dateLabel)} · ${esc(s.time)}</span>
+                      ${goingCount > 0 || notGoingCount > 0 ? `
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                          ${goingCount > 0 ? `<span class="badge badge-success" style="font-size:11.5px;padding:2px 8px;">${icon('check', 11)} ${goingCount} ${goingCount === 1 ? 'va a ir' : 'van a ir'}</span>` : ''}
+                          ${notGoingCount > 0 ? `<span class="badge badge-danger" style="font-size:11.5px;padding:2px 8px;">${notGoingCount} ${notGoingCount === 1 ? 'avisó falta' : 'avisaron falta'}</span>` : ''}
+                        </div>
+                      ` : ''}
+                    </div>
+                    <button class="btn btn-soft btn-sm" data-open-session="${esc(s.id)}">Abrir lista</button>
                   </div>
-                  <button class="btn btn-soft btn-sm" data-open-session="${esc(s.id)}">Abrir lista</button>
-                </div>
-              `).join('')}
+                `;
+              }).join('')}
             </div>
           </div>
         </section>
@@ -316,54 +335,27 @@ function renderParentHome(container, state) {
 
   const pinnedPost = state.posts[0];
 
-  const childJersey = cleanJersey(activeChild.jersey);
-  const cleanChildMeta = [
-    `Categoría ${activeChild.category}`,
-    childJersey ? `#${childJersey}` : '',
-    activeChild.position && activeChild.position !== 'Por definir' ? activeChild.position.split('/')[0].trim() : '',
-  ].filter(Boolean).join(' · ');
-
   const parentNextRsvp = nextSession?.rsvps?.[activeChild.id];
 
   container.innerHTML = `
     <div class="section-stack">
-      <div style="display:flex;align-items:center;justify-content:${linkedChildren.length > 1 ? 'space-between' : 'flex-end'};flex-wrap:wrap;gap:12px;">
-        ${linkedChildren.length > 1 ? `
-          <div class="pill-bar">
-            ${linkedChildren.map((c) => `
-              <button class="filter-pill ${c.id === activeChild.id ? 'active' : ''}" data-select-child="${esc(c.id)}">
-                ${esc(formatDisplayName(c.name))} · ${esc(c.category)}
-              </button>
-            `).join('')}
-          </div>
-        ` : ''}
-        <button class="btn btn-light btn-sm" id="btn-parent-add-child">${icon('plus', 14)} Inscribir hermano(a) (${formatMXN(club.siblingFee ?? 300)} c/u)</button>
-      </div>
-
-      <section class="member-hero-banner">
-        <div class="hero-top-row">
-          <div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap;">
-            ${scoreRingSvg(activeChild.rating, 76, false)}
-            <div>
-              <h1 style="margin:0 0 6px;font-size:30px;font-weight:800;letter-spacing:-0.025em;color:var(--ink);">
-                Hola, ${esc(formatDisplayName(state.user.name.split(' ')[0]))}
-              </h1>
-              <div style="font-size:15.5px;color:var(--ink-secondary);">
-                <strong>${esc(formatDisplayName(activeChild.name))}</strong> · ${esc(cleanChildMeta)}
-              </div>
-            </div>
-          </div>
-
-          <button type="button" data-go-tab="payments" style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 22px;min-width:200px;text-align:left;cursor:pointer;transition:border-color 0.15s ease;">
-            <span style="font-size:12px;font-weight:700;color:var(--ink-muted);display:block;margin-bottom:4px;">Mensualidad</span>
-            <strong class="tabular" style="font-size:22px;display:block;color:${pendingTotal > 0 ? 'var(--warning-solid)' : 'var(--success-solid)'};">
-              ${pendingTotal > 0 ? `${formatMXN(pendingTotal)} pendiente` : 'Al corriente'}
-            </strong>
-          </button>
+      ${linkedChildren.length > 1 ? `
+        <div class="pill-bar">
+          ${linkedChildren.map((c) => `
+            <button class="filter-pill ${c.id === activeChild.id ? 'active' : ''}" data-select-child="${esc(c.id)}">
+              ${esc(formatDisplayName(c.name))} · ${esc(c.category)}
+            </button>
+          `).join('')}
         </div>
+      ` : ''}
 
-        ${renderInlineProgressBars(activeChild, `Avance de ${formatDisplayName(activeChild.name.split(' ')[0])}`)}
-      </section>
+      ${renderMemberHeroBanner({
+        greetingName: state.user.name.split(' ')[0],
+        childLabel: formatDisplayName(activeChild.name),
+        player: activeChild,
+        isUpToDate: isChildUpToDate,
+        monthlyAmount: monthlyAmt,
+      })}
 
       <div id="home-push-banner-mount"></div>
 
@@ -391,6 +383,10 @@ function renderParentHome(container, state) {
           ` : ''}
         </div>
       ` : ''}
+
+      <div style="display:flex;justify-content:flex-start;">
+        <button class="btn btn-light btn-sm" id="btn-parent-add-child">${icon('plus', 14)} Inscribir hermano(a) (${formatMXN(club.siblingFee ?? 300)} c/u)</button>
+      </div>
     </div>
   `;
 
@@ -512,41 +508,15 @@ function renderStudentHome(container, state) {
   const studentMonthlyAmt = latestTuition?.amount || player.effectiveMonthlyFee || club.monthlyFee || 400;
 
   const rsvp = nextSession?.rsvps?.[player.id];
-  const attendancePct = Math.max(0, Math.min(100, Number(player.attendanceRate) || 0));
-  const jerseyNumber = cleanJersey(player.jersey);
-  const cleanStudentMeta = [
-    `Categoría ${player.category}`,
-    jerseyNumber ? `#${jerseyNumber}` : '',
-    player.position && player.position !== 'Por definir' ? player.position.split('/')[0].trim() : '',
-  ].filter(Boolean).join(' · ');
 
   container.innerHTML = `
     <div class="section-stack">
-      <section class="member-hero-banner">
-        <div class="hero-top-row">
-          <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
-            ${scoreRingSvg(attendancePct, 74, false)}
-            <div>
-              <div class="hero-name-streak-row" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 6px;">
-                <h1 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.025em;color:var(--ink);line-height:1.12;">Hola, ${esc(formatDisplayName(player.name.split(' ')[0]))}</h1>
-                ${streakFlameHtml(player.streak || 0)}
-              </div>
-              <div style="font-size:14px;color:var(--ink-secondary);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="badge badge-purple">${esc(player.category)}</span>
-                ${jerseyNumber ? `<span class="badge badge-muted hero-jersey-badge">${icon('jersey', 14)} ${esc(jerseyNumber)}</span>` : ''}
-              </div>
-            </div>
-          </div>
-
-          <button type="button" data-go-tab="payments" class="member-pay-chip">
-            <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);display:block;margin-bottom:3px;">Mensualidad</span>
-            <strong class="tabular" style="font-size:20px;display:block;line-height:1.2;color:${isStudentUpToDate ? 'var(--success-solid)' : 'var(--warning-solid)'};">
-              ${isStudentUpToDate ? 'Al corriente' : `${formatMXN(studentMonthlyAmt)}`}
-            </strong>
-            <span style="font-size:11.5px;color:var(--ink-muted);display:block;margin-top:2px;">${isStudentUpToDate ? 'Pagada' : 'Pendiente'}</span>
-          </button>
-        </div>
-      </section>
+      ${renderMemberHeroBanner({
+        greetingName: player.name.split(' ')[0],
+        player,
+        isUpToDate: isStudentUpToDate,
+        monthlyAmount: studentMonthlyAmt,
+      })}
 
       <div id="home-push-banner-mount"></div>
 
