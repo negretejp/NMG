@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nmg-academy
+    runtime: docker
+    plan: starter
+    autoDeploy: false
+    healthCheckPath: /api/health
+    disk:
+      name: nmg-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NMG_DATA_DIR
+        value: /data
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: FORCE_HTTPS
+        value: "1"
+      - key: NMG_ADMIN_PASSWORD
+        sync: false
