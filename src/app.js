@@ -26,10 +26,10 @@ import {
   subscribe,
 } from './store.js?v=39';
 import { esc, logoTag, openModal, todayIso, withLoading } from './utils.js?v=27';
-import { renderAttendance } from './views/attendance.js?v=40';
+import { renderAttendance } from './views/attendance.js?v=41';
 import { renderAuth, resetAuthMode } from './views/auth.js?v=40';
 import { renderFeed } from './views/feed.js?v=40';
-import { renderHome } from './views/home.js?v=43';
+import { renderHome } from './views/home.js?v=45';
 import { renderPayments } from './views/payments.js?v=38';
 import { renderRegistrations } from './views/registrations.js?v=38';
 import { openSelfEditProfileModal, renderRoster } from './views/roster.js?v=39';
