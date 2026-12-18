@@ -26,15 +26,15 @@ import {
   subscribe,
 } from './store.js?v=39';
 import { esc, logoTag, openModal, todayIso, withLoading } from './utils.js?v=27';
-import { renderAttendance } from './views/attendance.js?v=41';
+import { renderAttendance } from './views/attendance.js?v=42';
 import { renderAuth, resetAuthMode } from './views/auth.js?v=41';
-import { renderFeed } from './views/feed.js?v=40';
+import { renderFeed } from './views/feed.js?v=41';
 import { renderHome } from './views/home.js?v=47';
-import { renderPayments } from './views/payments.js?v=38';
+import { renderPayments } from './views/payments.js?v=39';
 import { renderRegistrations } from './views/registrations.js?v=39';
 import { openSelfEditProfileModal, renderRoster } from './views/roster.js?v=39';
 import { renderSettings } from './views/settings.js?v=40';
-import { renderTournaments } from './views/tournaments.js?v=38';
+import { renderTournaments } from './views/tournaments.js?v=39';
 
 let deferredInstallPrompt = null;
 

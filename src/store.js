@@ -211,6 +211,9 @@ export function setTab(tab) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   document.querySelector('.coach-main')?.scrollTo({ top: 0, behavior: 'smooth' });
   notify();
+  if (appState?.user && Date.now() - lastStateSyncAt > 4000 && !hasUnsavedRollCallDraft()) {
+    refreshStateSilently();
+  }
 }
 
 export function getSelectedSessionId() {
