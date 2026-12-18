@@ -60,10 +60,12 @@ export function renderTournaments(container) {
 
       <div style="display:grid;gap:22px;">
         ${visibleTournaments.length === 0 ? `
-          <div class="card" style="text-align:center;padding:32px;color:var(--ink-muted);">
-            ${!isCoach && focusPlayer?.category
-              ? `No hay torneos activos programados para la categoría <strong>${esc(focusPlayer.category)}</strong> en este momento.`
-              : 'No hay torneos activos programados en este momento.'}
+          <div class="empty-state-block">
+            <div class="empty-state-icon">${icon('trophy', 22)}</div>
+            <strong>Sin torneos programados</strong>
+            <span>${!isCoach && focusPlayer?.category
+              ? `Cuando haya un torneo para ${esc(focusPlayer.category)} aparecerá aquí.`
+              : 'Crea un torneo o juego amistoso para empezar.'}</span>
           </div>
         ` : visibleTournaments.map((t) => {
           const myCallup = focusPlayer ? t.callups[focusPlayer.id] || 'Pendiente' : null;
@@ -92,12 +94,15 @@ export function renderTournaments(container) {
                     <button class="icon-btn" title="Eliminar torneo" data-del-tour="${esc(t.id)}">${icon('trash', 15)}</button>
                   ` : ''}
                   ${myCallup ? `
-                    <div>
-                      <span style="font-size:12px;color:var(--ink-muted);display:block;margin-bottom:6px;">Asistencia de ${esc(formatDisplayName(focusPlayer.name.split(' ')[0]))}</span>
-                      <div style="display:flex;gap:6px;">
-                        ${['Confirmado', 'Pendiente', 'Baja'].map((st) => `
-                          <button class="filter-pill ${myCallup === st ? 'active' : ''}" data-callup-t="${esc(t.id)}" data-callup-p="${esc(focusPlayer.id)}" data-callup-st="${st}">${st}</button>
-                        `).join('')}
+                    <div style="width:100%;">
+                      <span style="font-size:12px;font-weight:600;color:var(--ink-muted);display:block;margin-bottom:8px;">Asistencia de ${esc(formatDisplayName(focusPlayer.name.split(' ')[0]))}</span>
+                      <div class="callup-seg-bar">
+                        ${['Confirmado', 'Pendiente', 'Baja'].map((st) => {
+                          const stateCls = myCallup === st
+                            ? (st === 'Confirmado' ? 'is-confirmed' : st === 'Baja' ? 'is-out' : 'is-pending')
+                            : '';
+                          return `<button class="callup-seg-btn ${stateCls}" data-callup-t="${esc(t.id)}" data-callup-p="${esc(focusPlayer.id)}" data-callup-st="${st}">${st === 'Confirmado' ? `${icon('check', 13)} ` : ''}${st}</button>`;
+                        }).join('')}
                       </div>
                     </div>
                   ` : ''}
@@ -107,7 +112,13 @@ export function renderTournaments(container) {
               <div class="${isCoach ? 'dashboard-grid' : ''}">
                 <div>
                   <strong style="font-size:15px;display:block;margin-bottom:14px;">Partidos programados</strong>
-                  ${visibleMatches.length === 0 ? `<p style="color:var(--ink-muted);font-size:14px;">Aún no hay partidos cargados en este torneo.</p>` : visibleMatches.map((m) => `
+                  ${visibleMatches.length === 0 ? `
+                    <div class="empty-state-block">
+                      <div class="empty-state-icon">${icon('trophy', 20)}</div>
+                      <strong>Partidos por confirmar</strong>
+                      <span>En cuanto el Coach cargue los horarios aparecerán aquí.</span>
+                    </div>
+                  ` : visibleMatches.map((m) => `
                     <div class="list-item-card" style="margin-bottom:12px;padding:18px 20px;">
                       <div>
                         <strong style="font-size:16px;display:block;margin-bottom:4px;">NMG vs ${esc(m.rival)}</strong>

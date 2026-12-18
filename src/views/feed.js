@@ -136,8 +136,10 @@ export function renderFeed(container) {
       </form>
 
       ${filteredPosts.length === 0 ? `
-        <div class="card" style="text-align:center;padding:40px;color:var(--ink-muted);">
-          No hay publicaciones en esta categoría todavía.
+        <div class="empty-state-block">
+          <div class="empty-state-icon">${icon('feed', 22)}</div>
+          <strong>Todavía no hay publicaciones</strong>
+          <span>Sé el primero en compartir una foto o aviso con el equipo.</span>
         </div>
       ` : filteredPosts.map((post) => renderPostCard(post, user, isCoach)).join('')}
     </div>

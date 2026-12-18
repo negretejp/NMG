@@ -951,8 +951,8 @@ function renderMemberPayments(container, state) {
           </div>
           <div>
             ${coachWaUrl ? `
-              <a href="${esc(coachWaUrl)}" target="_blank" rel="noopener" class="btn btn-wa" style="text-decoration:none;">
-                ${icon('phone', 15)} Mandar WhatsApp al Coach
+              <a href="${esc(coachWaUrl)}" target="_blank" rel="noopener" class="btn btn-wa btn-wa-full" style="text-decoration:none;">
+                ${icon('phone', 16)} Mandar WhatsApp al Coach
               </a>
             ` : `<span style="font-size:13px;color:var(--ink-muted);">El coach aún no ha registrado número de WhatsApp.</span>`}
           </div>

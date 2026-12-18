@@ -457,37 +457,38 @@ function renderMemberAttendance(container, state) {
         ` : ''}
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div class="card" style="padding:20px 18px;display:flex;flex-direction:column;justify-content:center;">
-          <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted);display:block;margin-bottom:6px;">Asistencia</span>
-          <strong class="tabular" style="font-size:clamp(34px,8vw,44px);font-weight:900;color:var(--brand);display:block;line-height:1;">${targetPlayer.attendanceRate}%</strong>
+      <div class="att-kpi-strip">
+        <div class="att-kpi-cell">
+          <span class="att-kpi-label">Asistencia</span>
+          <strong class="tabular att-kpi-value" style="color:var(--brand);">${targetPlayer.attendanceRate}%</strong>
+          <span class="att-kpi-sub">en tus prácticas</span>
         </div>
-        <div class="card" style="padding:20px 18px;display:flex;flex-direction:column;justify-content:center;">
-          <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted);display:block;margin-bottom:6px;">Racha</span>
+        <div class="att-kpi-cell">
+          <span class="att-kpi-label">Racha</span>
           <div style="display:flex;align-items:center;gap:8px;">
-            <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true" style="flex-shrink:0;filter:${targetPlayer.streak > 0 ? 'drop-shadow(0 2px 8px rgba(249,115,22,0.55))' : 'none'};">
+            <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" style="flex-shrink:0;filter:${targetPlayer.streak > 0 ? 'drop-shadow(0 2px 8px rgba(249,115,22,0.5))' : 'none'};">
               <path fill="${targetPlayer.streak > 0 ? '#f97316' : '#64748b'}" d="M12.7 2.2c.3 2.3-.7 3.8-2 5.2-1.4 1.5-2.7 2.8-2.7 5 0 1.1.4 2.1 1.1 2.9-.3-.9-.2-1.9.4-2.8.5-.8 1.2-1.5 1.4-2.5 1.7 1.3 3.1 3.3 3.1 5.7 0 2.5-1.7 4.4-4 4.8 3.6.5 7-2 7-6.1 0-3.5-2.2-6.4-4.3-8.7-.5-.6-.9-1.9 0-3.5z"/>
               ${targetPlayer.streak > 0 ? '<path fill="#fde047" d="M12.2 13.2c-.8.9-1.3 1.7-1.3 2.8 0 1.4 1 2.4 2.3 2.4 1.4 0 2.3-1.1 2.3-2.5 0-1.7-1.1-3-2.3-4-.2.5-.5.9-1 1.3z"/>' : ''}
             </svg>
-            <strong class="tabular" style="font-size:clamp(34px,8vw,44px);font-weight:900;color:${targetPlayer.streak > 0 ? '#fb923c' : 'var(--ink-muted)'};line-height:1;">${targetPlayer.streak}</strong>
+            <strong class="tabular att-kpi-value" style="color:${targetPlayer.streak > 0 ? '#fb923c' : 'var(--ink-muted)'};">${targetPlayer.streak}</strong>
           </div>
-          <span style="font-size:12px;color:var(--ink-muted);margin-top:4px;">${targetPlayer.streak === 1 ? 'práctica seguida' : 'seguidas'}</span>
+          <span class="att-kpi-sub">${targetPlayer.streak === 1 ? 'práctica seguida' : 'seguidas'}</span>
         </div>
       </div>
 
       ${nextSession ? `
-        <div class="card" style="padding:18px 20px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+        <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
           <div>
             <span style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--brand);display:block;margin-bottom:4px;">Siguiente entrenamiento</span>
-            <strong style="font-size:16.5px;display:block;margin-bottom:3px;color:var(--ink);">${esc(nextSession.title)}</strong>
-            <span style="font-size:13px;color:var(--ink-muted);">${esc(nextSession.dateLabel)} · ${esc(nextSession.time)}</span>
+            <strong style="font-size:17px;display:block;margin-bottom:3px;color:var(--ink);">${esc(nextSession.title)}</strong>
+            <span style="font-size:13.5px;color:var(--ink-muted);">${esc(nextSession.dateLabel)} · ${esc(nextSession.time)}</span>
             ${nextRsvp === 'not_going' && nextNote ? `<div style="margin-top:6px;font-size:12.5px;color:var(--danger-solid);font-weight:600;">Aviso: ${esc(nextNote)}</div>` : ''}
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-sm ${nextRsvp === 'going' ? 'btn-success' : 'btn-primary'}" data-rsvp-going="${esc(nextSession.id)}">
-              ${icon('check', 14)} ${nextRsvp === 'going' ? 'Confirmado' : 'Voy a asistir'}
+          <div class="mobile-action-row">
+            <button class="btn ${nextRsvp === 'going' ? 'btn-success' : 'btn-primary'}" data-rsvp-going="${esc(nextSession.id)}">
+              ${icon('check', 15)} ${nextRsvp === 'going' ? 'Confirmado' : 'Voy a asistir'}
             </button>
-            <button class="btn btn-sm ${nextRsvp === 'not_going' ? 'btn-danger-soft' : 'btn-light'}" data-rsvp-excuse="${esc(nextSession.id)}" data-excuse-mode="not_going">
+            <button class="btn ${nextRsvp === 'not_going' ? 'btn-danger-soft' : 'btn-light'}" data-rsvp-excuse="${esc(nextSession.id)}" data-excuse-mode="not_going">
               Avisar falta
             </button>
           </div>
@@ -495,10 +496,10 @@ function renderMemberAttendance(container, state) {
       ` : ''}
 
       <section class="card-spacious calendar-card-graphic">
-        <div class="calendar-head" style="margin-bottom:16px;">
+        <div class="calendar-head" style="margin-bottom:14px;">
           <div>
-            <h2 style="margin:0 0 2px;font-size:20px;font-weight:800;line-height:1.1;color:var(--ink);">Control de Asistencias</h2>
-            <span style="font-size:12.5px;color:var(--ink-muted);">Toca un día para ver o justificar</span>
+            <h2 style="margin:0 0 2px;font-size:20px;font-weight:800;line-height:1.15;color:var(--ink);">Control de Asistencias</h2>
+            <span style="font-size:13px;font-weight:700;color:var(--brand);display:block;">${esc(formatMonthTitle(memberAttMonthCursor))}</span>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-light btn-sm" data-att-month="prev">‹</button>
@@ -506,6 +507,7 @@ function renderMemberAttendance(container, state) {
             <button type="button" class="btn btn-light btn-sm" data-att-month="next">›</button>
           </div>
         </div>
+        <p style="margin:0 0 12px;font-size:12.5px;color:var(--ink-muted);">Toca un día con práctica para ver o justificar.</p>
 
         <div class="calendar-weekdays" style="margin-bottom:8px;">
           <span>LUN</span><span>MAR</span><span>MIÉ</span><span>JUE</span><span>VIE</span><span>SÁB</span><span>DOM</span>
@@ -526,11 +528,8 @@ function renderMemberAttendance(container, state) {
             `;
           }).join('')}
         </div>
-        <div style="display:flex;justify-content:flex-end;margin-top:12px;">
-          <span style="font-size:13px;font-weight:700;color:var(--brand);">${esc(formatMonthTitle(memberAttMonthCursor))}</span>
-        </div>
 
-        <div class="calendar-legend" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-muted);">
+        <div class="calendar-legend" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--divider);font-size:12.5px;color:var(--ink-muted);">
           <span><strong style="color:#15803d;">●</strong> Asistió</span>
           <span><strong style="color:#b45309;">●</strong> Retardo</span>
           <span><strong style="color:#b91c1c;">●</strong> Falta</span>
@@ -546,7 +545,11 @@ function renderMemberAttendance(container, state) {
         </div>
 
         ${past.length === 0 ? `
-          <div class="card">Aún no hay sesiones completadas registradas en tu categoría.</div>
+          <div class="empty-state-block">
+            <div class="empty-state-icon">${icon('calendar', 22)}</div>
+            <strong>Sin sesiones pasadas aún</strong>
+            <span>Cuando el Coach cierre un pase de lista verás aquí tu historial.</span>
+          </div>
         ` : `
           <div style="display:grid;gap:12px;">
             ${past.map((s) => {
