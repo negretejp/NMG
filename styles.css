@@ -4113,3 +4113,633 @@ html:not([data-theme="dark"]) .member-hero-banner .hero-jersey-badge {
   background: rgba(245, 158, 11, 0.22);
   color: #fde68a;
 }
+
+/* =====================================================================
+   NMG ACADEMY · UNIFIED FLAT CANVAS DESIGN SYSTEM (v49)
+   Native mobile / editorial aesthetic: zero boxed-card clutter,
+   hairline dividers, crisp Inter + SF Pro typography, restrained accent.
+   ===================================================================== */
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  --font-heading: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  --font-display: 'Barlow Condensed', -apple-system, sans-serif;
+
+  --bg: #ffffff;
+  --bg-member: #ffffff;
+  --surface: #f4f4f5;
+  --surface-subtle: #f4f4f5;
+  --surface-hover: #e4e4e7;
+  --divider: rgba(15, 23, 42, 0.08);
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --ink: #09090b;
+  --ink-secondary: #3f3f46;
+  --ink-muted: #71717a;
+}
+
+[data-theme="dark"] {
+  --bg: #13141c;
+  --bg-member: #13141c;
+  --surface: #1b1d28;
+  --surface-subtle: #202230;
+  --surface-hover: #26293a;
+  --divider: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --ink: #f8fafc;
+  --ink-secondary: #b4bcd0;
+  --ink-muted: #848ca3;
+  --brand: #7c3aed;
+  --brand-hover: #6d28d9;
+  --brand-soft: rgba(124, 58, 237, 0.16);
+  --brand-border: rgba(124, 58, 237, 0.30);
+}
+
+/* Pure unified canvas: remove AI-style glowing radial gradients */
+html,
+body,
+[data-theme="dark"] body,
+.member-shell,
+.coach-shell,
+.coach-main,
+.member-main {
+  background-color: var(--bg) !important;
+  background-image: none !important;
+  font-family: var(--font-sans);
+  letter-spacing: -0.011em;
+}
+
+h1, h2, h3, h4,
+.page-title,
+.section-title,
+.modal-header strong {
+  font-family: var(--font-heading);
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+.section-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* Native frosted header & bottom bar */
+.member-header,
+.coach-topbar,
+.mobile-bottom-nav {
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: var(--divider) !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .member-header,
+[data-theme="dark"] .coach-topbar,
+[data-theme="dark"] .mobile-bottom-nav {
+  background: rgba(19, 20, 28, 0.88) !important;
+}
+
+[data-theme="dark"] .coach-sidebar {
+  background: #101118 !important;
+  border-right: 1px solid var(--divider) !important;
+}
+
+/* Seamless hero banners directly on the canvas (no outer box/border) */
+.member-hero-banner,
+.coach-hero-banner,
+[data-theme="dark"] .member-hero-banner,
+[data-theme="dark"] .coach-hero-banner,
+html:not([data-theme="dark"]) .member-hero-banner,
+html:not([data-theme="dark"]) .coach-hero-banner {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: 1px solid var(--divider) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 6px 0 22px !important;
+}
+
+.member-hero-banner::before,
+.member-hero-banner::after,
+.coach-hero-banner::before,
+.coach-hero-banner::after {
+  display: none !important;
+}
+
+/* Flatten section cards onto the unified canvas with hairline dividers */
+.card,
+.card-spacious,
+.calendar-card-graphic,
+.agenda-overview-banner,
+.wa-direct-card,
+.ranking-my-banner,
+.nmg-venue-banner,
+[data-theme="dark"] .card,
+[data-theme="dark"] .card-spacious,
+[data-theme="dark"] .calendar-card-graphic,
+[data-theme="dark"] .agenda-overview-banner,
+[data-theme="dark"] .wa-direct-card,
+[data-theme="dark"] .ranking-my-banner,
+[data-theme="dark"] .nmg-venue-banner {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: 1px solid var(--divider) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 16px 0 !important;
+}
+
+.section-stack > :last-child,
+.section-stack > :last-child > .card {
+  border-bottom: none !important;
+}
+
+/* Subtle borderless tonal strips for alerts & push opt-in */
+.push-optin-banner,
+.pending-banner,
+[data-theme="dark"] .push-optin-banner,
+[data-theme="dark"] .pending-banner {
+  background: var(--surface) !important;
+  border: none !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+  padding: 13px 16px !important;
+}
+
+/* Clean tonal tiles for KPIs & tuition chip (no heavy borders) */
+.kpi-card,
+.visual-kpi-tile,
+.member-pay-chip,
+.agenda-stat-tile,
+.agenda-cat-card,
+[data-theme="dark"] .kpi-card,
+[data-theme="dark"] .visual-kpi-tile,
+[data-theme="dark"] .member-pay-chip,
+[data-theme="dark"] .agenda-stat-tile,
+[data-theme="dark"] .agenda-cat-card,
+html:not([data-theme="dark"]) .member-hero-banner .member-pay-chip,
+html:not([data-theme="dark"]) .coach-hero-banner .visual-kpi-tile {
+  background: var(--surface) !important;
+  border: none !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+.member-pay-chip:hover,
+.visual-kpi-tile:hover {
+  background: var(--surface-hover) !important;
+}
+
+/* Flat native list rows instead of nested cards-inside-cards */
+.list-item-card,
+.agenda-player-card,
+[data-theme="dark"] .list-item-card,
+[data-theme="dark"] .agenda-player-card {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--divider) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 14px 2px !important;
+}
+
+.list-stack > .list-item-card:last-child {
+  border-bottom: none !important;
+}
+
+/* Calendar grid: clean borderless tonal days */
+.cal-day,
+[data-theme="dark"] .cal-day {
+  background: rgba(128, 128, 128, 0.05) !important;
+  border: none !important;
+  border-radius: 10px !important;
+}
+
+.cal-day.has-events,
+[data-theme="dark"] .cal-day.has-events {
+  background: rgba(124, 58, 237, 0.14) !important;
+}
+
+.cal-day.is-today,
+[data-theme="dark"] .cal-day.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--brand) !important;
+}
+
+/* Buttons: crisp, solid, zero neon glow */
+.btn-primary {
+  background: var(--brand) !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.btn-primary:hover {
+  background: var(--brand-hover) !important;
+  transform: none !important;
+}
+
+.btn-light,
+.btn-soft,
+[data-theme="dark"] .btn-light,
+[data-theme="dark"] .btn-soft {
+  background: var(--surface) !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 10px;
+}
+
+.btn-light:hover,
+.btn-soft:hover,
+[data-theme="dark"] .btn-light:hover,
+[data-theme="dark"] .btn-soft:hover {
+  background: var(--surface-hover) !important;
+}
+
+/* Inputs & selects: clean neutral fill */
+.input,
+.select,
+.textarea,
+[data-theme="dark"] .input,
+[data-theme="dark"] .select,
+[data-theme="dark"] .textarea {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14) !important;
+}
+
+/* Modals & auth sheet stay cleanly elevated over backdrop */
+.modal-card,
+.auth-card,
+[data-theme="dark"] .modal-card,
+[data-theme="dark"] .auth-card {
+  background: var(--bg) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-theme="dark"] .modal-card,
+[data-theme="dark"] .auth-card {
+  background: #181a24 !important;
+}
+
+/* Clean pill bar */
+.filter-pill,
+[data-theme="dark"] .filter-pill {
+  background: var(--surface) !important;
+  border: none !important;
+  font-weight: 600;
+}
+
+.filter-pill.active,
+[data-theme="dark"] .filter-pill.active {
+  background: var(--brand) !important;
+  color: #ffffff !important;
+}
+
+/* Clean table on unified canvas */
+.table-wrap {
+  border: none !important;
+  background: transparent !important;
+}
+
+.data-table th {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.data-table td {
+  border-bottom: 1px solid var(--divider) !important;
+}
+
+/* Tighter, more cohesive spacing */
+.section-stack {
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .member-hero-banner,
+  .coach-hero-banner,
+  [data-theme="dark"] .member-hero-banner,
+  [data-theme="dark"] .coach-hero-banner {
+    padding: 4px 0 18px !important;
+  }
+}
+
+/* =====================================================================
+   NMG ACADEMY · DUOLINGO-GRADE MOBILE POLISH (v51)
+   ===================================================================== */
+
+/* 1. Flatten Feed & Tournaments hero banners + fix light-mode pill contrast */
+.feed-hero-banner,
+.tournaments-hero-banner,
+[data-theme="dark"] .feed-hero-banner,
+[data-theme="dark"] .tournaments-hero-banner,
+html:not([data-theme="dark"]) .feed-hero-banner,
+html:not([data-theme="dark"]) .tournaments-hero-banner {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: 1px solid var(--divider) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 6px 0 16px !important;
+  margin-bottom: 14px !important;
+  color: var(--ink) !important;
+}
+
+.feed-hero-banner::before,
+.feed-hero-banner::after,
+.tournaments-hero-banner::before,
+.tournaments-hero-banner::after {
+  display: none !important;
+}
+
+.feed-hero-banner .page-title,
+.tournaments-hero-banner .page-title,
+.feed-hero-banner h1,
+.tournaments-hero-banner h1 {
+  color: var(--ink) !important;
+  text-shadow: none !important;
+}
+
+.feed-hero-banner .page-subtitle,
+.tournaments-hero-banner .page-subtitle {
+  color: var(--ink-secondary) !important;
+}
+
+.feed-hero-banner .pill-bar,
+.tournaments-hero-banner .pill-bar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  max-width: 100% !important;
+  gap: 8px !important;
+  padding: 2px 2px 6px !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.feed-hero-banner .pill-bar::-webkit-scrollbar,
+.tournaments-hero-banner .pill-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.feed-hero-banner .filter-pill,
+.tournaments-hero-banner .filter-pill {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  background: var(--surface) !important;
+  color: var(--ink-secondary) !important;
+  border: none !important;
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.feed-hero-banner .filter-pill.active,
+.tournaments-hero-banner .filter-pill.active {
+  background: var(--brand) !important;
+  color: #ffffff !important;
+}
+
+/* 2. Thumb-friendly buttons, tactile press, no orphan trailing dividers */
+.btn,
+.filter-pill,
+.cal-day,
+.att-cal-day,
+.member-pay-chip,
+.callup-seg-btn {
+  transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:active,
+.filter-pill:active,
+.cal-day:active,
+.att-cal-day:active,
+.member-pay-chip:active,
+.callup-seg-btn:active {
+  transform: scale(0.97);
+}
+
+.mobile-action-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobile-action-row .btn {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.btn-wa-full {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+.split-2 > :last-child,
+.section-stack > :last-child .card-spacious:last-child {
+  border-bottom: none !important;
+}
+
+@media (max-width: 768px) {
+  .mobile-action-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .mobile-action-row .btn {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+  }
+
+  .btn-wa-full {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* 3. Clear segmented hierarchy for Tournament callup */
+.callup-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--surface);
+  padding: 4px;
+  border-radius: 12px;
+  max-width: 380px;
+}
+
+.callup-seg-btn {
+  min-height: 40px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+}
+
+.callup-seg-btn.is-confirmed {
+  background: var(--brand);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.callup-seg-btn.is-pending {
+  background: var(--surface-hover);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.callup-seg-btn.is-out {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-weight: 700;
+}
+
+/* 4. Unified symmetric Attendance KPI strip */
+.att-kpi-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.att-kpi-cell {
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.att-kpi-cell + .att-kpi-cell {
+  border-left: 1px solid var(--divider);
+}
+
+.att-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.att-kpi-value {
+  font-size: clamp(32px, 8vw, 42px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.att-kpi-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* 5. Warm empty states & subtle view transition */
+.empty-state-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 20px;
+  gap: 8px;
+}
+
+.empty-state-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.empty-state-block strong {
+  font-size: 15.5px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.empty-state-block span {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  max-width: 280px;
+  line-height: 1.45;
+}
+
+@keyframes viewFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.member-main > *,
+.coach-main > * {
+  animation: viewFadeIn 0.18s ease-out;
+}
+
+/* 6. Native bottom navigation bar (no heavy filled box on active tab) */
+.mobile-bottom-nav .mobile-nav-item {
+  position: relative;
+  background: transparent !important;
+  border-radius: 0 !important;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.mobile-bottom-nav .mobile-nav-item.active {
+  background: transparent !important;
+  color: var(--brand) !important;
+  font-weight: 700;
+}
+
+.mobile-bottom-nav .mobile-nav-item.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--brand);
+}
