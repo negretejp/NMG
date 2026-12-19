@@ -139,10 +139,6 @@ function renderCoachHome(container, state) {
           <div>
             <h1 class="page-title" style="margin-bottom:0;font-size:clamp(28px, 6vw, 36px);line-height:1.1;">Hola, ${esc(state.user.name.split(' ')[0])}</h1>
           </div>
-          <div class="hero-action-row">
-            <button class="btn btn-light" data-go-tab="payments">${icon('creditCard', 16)} Pagos</button>
-            <button class="btn btn-primary" data-go-tab="attendance">${icon('checkSquare', 16)} Pasar lista</button>
-          </div>
         </div>
 
         <div class="visual-kpi-strip">
